@@ -1,8 +1,11 @@
 import type { DomHintBounds, SelectionAnchor } from "@marimo-lens/protocol";
 
-import { planSelectionCapture, isLargeOutput, type SelectionCaptureTarget } from "./capture-plan";
+import type { SelectionCaptureTarget } from "./capture-plan";
+import type { RasterizeElement } from "./raster";
+
+import { planSelectionCapture, isLargeOutput } from "./capture-plan";
 import { throwIfCaptureAborted } from "./owner-realm";
-import { captureElementRaster, type RasterizeElement, resolveCaptureBackground } from "./raster";
+import { captureElementRaster, resolveCaptureBackground } from "./raster";
 
 export type SelectionEvidence = {
   anchor: SelectionAnchor;

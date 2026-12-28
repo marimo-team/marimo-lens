@@ -1,29 +1,34 @@
 import type { SelectionAnchor } from "@marimo-lens/protocol";
 
-import { clamp, type DrawRegion } from "./geometry";
+import { textOn } from "@marimo-lens/protocol";
 
-const MARKER_COLOR = "#0880ea";
-const MARKER_LABEL_COLOR = "rgba(8, 128, 234, 0.82)";
+import type { Marker } from "../types";
+import type { DrawRegion } from "./geometry";
+
+import { clamp } from "./geometry";
+
 const MARKER_LABEL_EDGE_GAP = 2;
 
 export function drawMarker(
   context: CanvasRenderingContext2D,
   anchor: SelectionAnchor,
-  label: string,
+  marker: Marker,
   region: DrawRegion,
 ): void {
   const x = region.x + anchor.x * region.width;
   const y = region.y + anchor.y * region.height;
   context.save();
-  context.strokeStyle = MARKER_COLOR;
-  context.fillStyle = MARKER_COLOR;
+  context.strokeStyle = marker.color;
+  context.fillStyle = marker.color;
   context.lineWidth = 4;
   context.shadowColor = "rgba(0, 0, 0, 0.38)";
   context.shadowBlur = 4;
   if (anchor.kind === "point") {
     context.beginPath();
-    context.arc(x, y, 11, 0, Math.PI * 2);
+    context.arc(x, y, 7, 0, Math.PI * 2);
     context.fill();
+    // The ring casts no shadow, so the dot keeps its color to its edge.
+    context.shadowColor = "transparent";
     context.strokeStyle = "white";
     context.lineWidth = 3;
     context.stroke();
@@ -33,7 +38,7 @@ export function drawMarker(
   context.shadowColor = "transparent";
   drawLabel(
     context,
-    label,
+    marker,
     x,
     y,
     anchor.kind === "rect"
@@ -50,7 +55,7 @@ export function drawMarker(
 
 function drawLabel(
   context: CanvasRenderingContext2D,
-  label: string,
+  { label, color }: Marker,
   x: number,
   y: number,
   selection: DrawRegion | null,
@@ -59,11 +64,15 @@ function drawLabel(
   const width = Math.ceil(context.measureText(label).width) + 14;
   const height = 24;
   const position = labelPosition(context.canvas, width, height, x, y, selection);
-  context.fillStyle = MARKER_LABEL_COLOR;
+  // The label reads over any output, so it keeps most of the mark's color.
+  context.globalAlpha = 0.82;
+  context.fillStyle = color;
   context.beginPath();
   context.roundRect(position.x, position.y, width, height, 6);
   context.fill();
-  context.fillStyle = "white";
+  context.globalAlpha = 1;
+  // The label reads as the dock's filled label does, on the darkened fill.
+  context.fillStyle = textOn(color, 0.14);
   context.textBaseline = "middle";
   context.fillText(label, position.x + 7, position.y + height / 2);
 }
@@ -81,17 +90,23 @@ function labelPosition(
   const maxY = Math.max(inset, canvas.height - height - inset);
   const alignedX = clamp(selection?.x ?? x + 10, inset, maxX);
   const above = selection ? selection.y - height : y - height - 10;
-  if (above >= inset) return { x: alignedX, y: above };
+  if (above >= inset) {
+    return { x: alignedX, y: above };
+  }
 
   if (selection) {
     const left = selection.x - width - MARKER_LABEL_EDGE_GAP;
-    if (left >= inset) return { x: left, y: clamp(selection.y, inset, maxY) };
+    if (left >= inset) {
+      return { x: left, y: clamp(selection.y, inset, maxY) };
+    }
     const right = selection.x + selection.width + MARKER_LABEL_EDGE_GAP;
     if (right + width <= canvas.width - inset) {
       return { x: right, y: clamp(selection.y, inset, maxY) };
     }
     const below = selection.y + selection.height + MARKER_LABEL_EDGE_GAP;
-    if (below + height <= canvas.height - inset) return { x: alignedX, y: below };
+    if (below + height <= canvas.height - inset) {
+      return { x: alignedX, y: below };
+    }
   }
 
   return { x: alignedX, y: clamp(y + 10, inset, maxY) };

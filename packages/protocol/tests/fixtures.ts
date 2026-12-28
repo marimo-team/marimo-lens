@@ -1,5 +1,7 @@
 import type { Selection } from "../src/index";
 
+import { ANALYST } from "../src/index";
+
 export function selectionFixture(overrides: Partial<Selection> = {}): Selection {
   return {
     id: "selection-1",
@@ -18,6 +20,8 @@ export function selectionFixture(overrides: Partial<Selection> = {}): Selection 
       sha256: "a".repeat(64),
       capturedAt: "2026-07-14T10:01:00Z",
     },
+    author: ANALYST,
+    comments: [],
     ...overrides,
   };
 }

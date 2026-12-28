@@ -1,7 +1,11 @@
 import type { DomHintBounds, SelectionAnchor } from "@marimo-lens/protocol";
 
+import type { Marker, OutputMark } from "../types";
+import type { DrawRegion } from "./geometry";
+
 import { drawMarker } from "./evidence-marker";
-import { anchorCenter, anchorForDetail, clamp, type DrawRegion } from "./geometry";
+import { drawRuler, RULER_GUTTER } from "./evidence-ruler";
+import { anchorCenter, anchorForDetail, clamp } from "./geometry";
 import { ownerError } from "./owner-realm";
 import { captureRasterSize, exceedsCaptureDimensions, MAX_CAPTURE_EDGE } from "./png";
 
@@ -21,7 +25,7 @@ export function composeSelectionEvidence(options: {
   detail: { image: HTMLImageElement; bounds: DomHintBounds } | null;
   backgroundColor: string;
   anchor: SelectionAnchor;
-  label: string;
+  marker: Marker;
 }): HTMLCanvasElement {
   const layout = evidenceLayout(
     options.overview.naturalWidth,
@@ -36,7 +40,9 @@ export function composeSelectionEvidence(options: {
   const overviewRegion = drawContained(context, options.overview, layout.overview);
   // The detail raster owns the marker when present because it preserves the
   // live scroll position used when the selection was created.
-  if (!layout.detail) drawMarker(context, options.anchor, options.label, overviewRegion);
+  if (!layout.detail) {
+    drawMarker(context, options.anchor, options.marker, overviewRegion);
+  }
 
   if (layout.detail) {
     drawEvidenceDivider(context, layout.detail);
@@ -45,38 +51,59 @@ export function composeSelectionEvidence(options: {
       drawMarker(
         context,
         anchorForDetail(options.anchor, options.detail.bounds),
-        options.label,
+        options.marker,
         detailRegion,
       );
     } else {
-      drawCroppedDetail(context, options.overview, options.anchor, options.label, layout.detail);
+      drawCroppedDetail(context, options.overview, options.anchor, options.marker, layout.detail);
     }
   }
   return canvas;
 }
 
+/**
+ * Compose a cell's output as the analyst sees it: the output with its marks
+ * and a ruler in fractions of the output along its top and left edges. A large or scrolled output adds the
+ * visible part below, without marks.
+ */
 export function composeOutputEvidence(options: {
   ownerDocument: Document;
   overview: HTMLImageElement;
   detail: HTMLImageElement | null;
   backgroundColor: string;
+  marks: ReadonlyArray<OutputMark>;
 }): HTMLCanvasElement {
-  const layout = evidenceLayout(
-    options.overview.naturalWidth,
-    options.overview.naturalHeight,
-    options.detail !== null,
+  const layout = withRulerGutter(
+    evidenceLayout(
+      options.overview.naturalWidth,
+      options.overview.naturalHeight,
+      options.detail !== null,
+    ),
   );
   const { canvas, context } = evidenceCanvas(
     options.ownerDocument,
     layout,
     options.backgroundColor,
   );
-  drawContained(context, options.overview, layout.overview);
+  const overview = drawContained(context, options.overview, layout.overview);
+  drawRuler(context, overview);
+  for (const mark of options.marks) {
+    drawMarker(context, mark.anchor, mark.marker, overview);
+  }
   if (options.detail && layout.detail) {
     drawEvidenceDivider(context, layout.detail);
     drawContained(context, options.detail, layout.detail);
   }
   return canvas;
+}
+
+function withRulerGutter(layout: EvidenceLayout): EvidenceLayout {
+  return {
+    width: layout.width + RULER_GUTTER.left,
+    height: layout.height + RULER_GUTTER.top,
+    overview: shiftIntoGutter(layout.overview),
+    detail: layout.detail ? shiftIntoGutter(layout.detail) : undefined,
+  };
 }
 
 export function evidenceLayout(
@@ -97,7 +124,7 @@ export function evidenceLayout(
 
   const width = Math.min(MAX_CAPTURE_EDGE, Math.max(800, safeWidth));
   const contentWidth = width - COMPOSITE_PADDING * 2;
-  const overviewHeight = Math.min(1_080, Math.max(360, (safeHeight / safeWidth) * contentWidth));
+  const overviewHeight = Math.min(1080, Math.max(360, (safeHeight / safeWidth) * contentWidth));
   const detailHeight = Math.min(
     760,
     MAX_CAPTURE_EDGE - overviewHeight - COMPOSITE_GAP - COMPOSITE_PADDING * 2,
@@ -129,7 +156,9 @@ export function evidenceLayout(
 function fitEvidenceLayout(layout: EvidenceLayout): EvidenceLayout {
   const size = captureRasterSize(layout.width, layout.height);
   const scale = Math.min(size.width / layout.width, size.height / layout.height);
-  if (scale >= 1) return layout;
+  if (scale >= 1) {
+    return layout;
+  }
   const scaleRegion = (region: DrawRegion): DrawRegion => ({
     x: region.x * scale,
     y: region.y * scale,
@@ -149,7 +178,9 @@ function evidenceCanvas(ownerDocument: Document, layout: EvidenceLayout, backgro
   canvas.width = layout.width;
   canvas.height = layout.height;
   const context = canvas.getContext("2d");
-  if (!context) throw ownerError(ownerDocument, "Canvas rendering is unavailable");
+  if (!context) {
+    throw ownerError(ownerDocument, "Canvas rendering is unavailable");
+  }
   context.fillStyle = backgroundColor;
   context.fillRect(0, 0, canvas.width, canvas.height);
   return { canvas, context };
@@ -185,7 +216,7 @@ function drawCroppedDetail(
   context: CanvasRenderingContext2D,
   image: HTMLImageElement,
   anchor: SelectionAnchor,
-  label: string,
+  marker: Marker,
   destination: DrawRegion,
 ): void {
   const center = anchorCenter(anchor);
@@ -220,7 +251,7 @@ function drawCroppedDetail(
   drawMarker(
     context,
     translateAnchorToCrop(anchor, sourceX, sourceY, cropWidth, cropHeight, image),
-    label,
+    marker,
     destination,
   );
 }
@@ -239,4 +270,12 @@ function translateAnchorToCrop(
     width: cropWidth / image.naturalWidth,
     height: cropHeight / image.naturalHeight,
   });
+}
+
+function shiftIntoGutter(region: DrawRegion): DrawRegion {
+  return {
+    ...region,
+    x: region.x + RULER_GUTTER.left,
+    y: region.y + RULER_GUTTER.top,
+  };
 }

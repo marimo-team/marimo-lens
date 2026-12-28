@@ -1,0 +1,100 @@
+{
+  "revision": 5,
+  "nextLabel": "S3",
+  "currentSelectionId": "s1",
+  "selections": [
+    {
+      "id": "s1",
+      "label": "S1",
+      "note": "Central looks off",
+      "target": {
+        "cellIds": ["cell-chart"],
+        "kind": "notebook",
+        "documentId": "document-1",
+        "documentPath": "/"
+      },
+      "createdAt": "2026-07-14T11:58:00Z",
+      "anchor": {
+        "kind": "point",
+        "x": 0.25,
+        "y": 0.75
+      },
+      "domHint": {
+        "tag": "svg",
+        "role": "img",
+        "ariaLabel": "Sales by category",
+        "text": "",
+        "path": "div > svg",
+        "bounds": {
+          "x": 0.1,
+          "y": 0.2,
+          "width": 0.7,
+          "height": 0.6
+        }
+      },
+      "description": {
+        "label": "Cell cell-chart"
+      },
+      "snapshot": {
+        "status": "pending"
+      },
+      "author": {
+        "kind": "person",
+        "name": "Analyst",
+        "color": "blue"
+      },
+      "comments": [
+        {
+          "id": "comment-000000000003",
+          "author": {
+            "kind": "agent",
+            "name": "Claude",
+            "color": "cyan"
+          },
+          "text": "Refunds tripled in June.",
+          "createdAt": "2026-07-14T12:00:01+00:00"
+        }
+      ],
+      "opening": "e-0000000000000002"
+    },
+    {
+      "id": "mark-000000000004",
+      "label": "S2",
+      "note": "Refunds drop here.",
+      "target": {
+        "cellIds": ["cell-net"],
+        "kind": "notebook"
+      },
+      "createdAt": "2026-07-14T12:00:02+00:00",
+      "anchor": {
+        "kind": "point",
+        "x": 0.2,
+        "y": 0.4
+      },
+      "description": {
+        "label": "Cell cell-net"
+      },
+      "snapshot": {
+        "status": "pending"
+      },
+      "author": {
+        "kind": "agent",
+        "name": "Claude",
+        "color": "cyan"
+      },
+      "comments": [
+        {
+          "id": "comment-000000000005",
+          "author": {
+            "kind": "agent",
+            "name": "Reviewer",
+            "color": "grass"
+          },
+          "text": "Confirmed.",
+          "createdAt": "2026-07-14T12:00:03+00:00"
+        }
+      ],
+      "acknowledgedAt": "2026-07-14T12:00:04+00:00"
+    }
+  ]
+}

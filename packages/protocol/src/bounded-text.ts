@@ -2,11 +2,13 @@ export function boundedUtf16(value: string, maximum: number): string {
   let result = "";
   for (let index = 0; index < value.length && result.length < maximum; index += 1) {
     const unit = value.charCodeAt(index);
-    if (unit >= 0xd800 && unit <= 0xdbff) {
+    if (unit >= 0xd8_00 && unit <= 0xdb_ff) {
       if (index + 1 < value.length) {
         const next = value.charCodeAt(index + 1);
-        if (next >= 0xdc00 && next <= 0xdfff) {
-          if (result.length + 2 > maximum) break;
+        if (next >= 0xdc_00 && next <= 0xdf_ff) {
+          if (result.length + 2 > maximum) {
+            break;
+          }
           result += value[index] + value[index + 1];
           index += 1;
           continue;
@@ -15,7 +17,7 @@ export function boundedUtf16(value: string, maximum: number): string {
       result += "\ufffd";
       continue;
     }
-    result += unit >= 0xdc00 && unit <= 0xdfff ? "\ufffd" : value[index];
+    result += unit >= 0xdc_00 && unit <= 0xdf_ff ? "\ufffd" : value[index];
   }
   return result;
 }

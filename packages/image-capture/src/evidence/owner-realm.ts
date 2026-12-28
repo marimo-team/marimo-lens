@@ -4,7 +4,9 @@ export type OwnerWindow = Window & typeof globalThis;
 
 export function ownerWindow(ownerDocument: Document): OwnerWindow {
   const window = ownerDocument.defaultView;
-  if (!window) throw new Error("Output document is unavailable");
+  if (!window) {
+    throw new Error("Output document is unavailable");
+  }
   return window;
 }
 
@@ -16,8 +18,10 @@ export function throwIfCaptureAborted(
   signal: AbortSignal | undefined,
   ownerDocument: Document,
 ): void {
-  if (!signal?.aborted) return;
-  const reason = signal.reason;
+  if (!signal?.aborted) {
+    return;
+  }
+  const reason: unknown = signal.reason;
   const window = ownerWindow(ownerDocument);
   const message = parseErrorCause(reason)?.message || "Lens capture was canceled";
   throw new window.DOMException(message, "AbortError");

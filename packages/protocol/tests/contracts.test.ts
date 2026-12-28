@@ -1,26 +1,32 @@
 import { readFileSync } from "node:fs";
-import * as v from "valibot";
+import { parse } from "valibot";
 import { describe, expect, test } from "vite-plus/test";
 
+import type { Selection, TransportRecord } from "../src/index";
+
 import {
+  ANALYST,
   ActivateSelectionCommandSchema,
+  AuthorSchema,
   AttentionActivityStartEventSchema,
   AttentionActivityStopEventSchema,
   AttentionRevealEventSchema,
-  ChatsSchema,
   ClientCommandSchema,
   DeleteSelectionCommandSchema,
-  GetSnapshotCommandSchema,
   LensStateSchema,
   PutSelectionCommandSchema,
-  SelectionResolvedEventSchema,
   SelectionSchema,
+  OutputCaptureReadinessEventSchema,
   OutputCaptureResponsePayloadSchema,
   WIDGET_TRANSPORT_VERSION,
-  parseChatsTrait,
+  parseOutputCaptureCommand,
+  parseCellNamesTrait,
+  parseRecordTrait,
   parseContract,
-  parseHistoryTrait,
   parseLensResponse,
+  parseLensState,
+  parseRequestsTrait,
+  textOn,
   parseTargetMedia,
   parseTransportEnvelope,
 } from "../src/index";
@@ -75,9 +81,10 @@ describe("selection contracts", () => {
   test("projects supported fields from additive selection state", () => {
     const canonical = selectionFixture({
       previousResolution: {
-        resolvedAt: "2026-07-14T10:05:00Z",
+        opening: "e-opening-1",
         summary: "Updated the label and verified the chart.",
       },
+      opening: "e-opening-2",
     });
     const projected = parseContract(
       LensStateSchema,
@@ -133,36 +140,15 @@ describe("selection contracts", () => {
         },
         "state",
       ),
-    ).toThrow();
+    ).toThrow("Current selection must identify a stored selection");
   });
-  // history-shapes.json holds the shapes the Python scenario does not produce:
-  // a failed record, unknown changes, DOM sources, and outdated images.
   test.each([
-    { file: "history-state.json", parse: parseHistoryTrait },
-    { file: "history-shapes.json", parse: parseHistoryTrait },
-    { file: "chats.json", parse: parseChatsTrait },
+    { file: "cell-names.json", parse: parseCellNamesTrait },
+    { file: "selection-state.json", parse: parseLensState },
   ])("reads the trait value in $file", ({ file, parse }) => {
-    const value = JSON.parse(readFileSync(new URL(`./${file}`, import.meta.url), "utf8"));
+    const value = readFixture(file);
 
     expect(parse(value)).toEqual(value);
-  });
-
-  test("addresses a History image by its SHA-256 digest", () => {
-    const image = {
-      protocol: "marimo-lens.command",
-      version: WIDGET_TRANSPORT_VERSION,
-      requestId: "request-3",
-      type: "history.image",
-      payload: { sha256: "a".repeat(64) },
-    };
-    expect(parseContract(ClientCommandSchema, image, "command")).toEqual(image);
-    expect(() =>
-      parseContract(
-        ClientCommandSchema,
-        { ...image, payload: { sha256: "../../secrets" } },
-        "command",
-      ),
-    ).toThrow();
   });
 
   test("requires positive rectangles contained by the target", () => {
@@ -244,7 +230,9 @@ describe("selection contracts", () => {
       { ...pending, createdAt: "2026-07-20T10:01:00+00:60" },
       { ...pending, createdAt: "2026-07-20T10:01:00+24:00" },
     ]) {
-      expect(() => parseContract(SelectionSchema, selection, "selection")).toThrow();
+      expect(() => parseContract(SelectionSchema, selection, "selection")).toThrow(
+        "selection failed contract validation",
+      );
     }
 
     for (const blank of ["\u0085", "\ufeff", "\u001c"]) {
@@ -260,7 +248,7 @@ describe("selection contracts", () => {
           },
           "command",
         ),
-      ).toThrow();
+      ).toThrow("String must not be blank");
     }
 
     expect(
@@ -282,10 +270,10 @@ describe("selection contracts", () => {
       payload: {},
       error: { code: "x".repeat(129), message: "x" },
     };
-    expect(() => parseLensResponse(failed)).toThrow();
+    expect(() => parseLensResponse(failed)).toThrow("Expected <=128");
     expect(() =>
       parseLensResponse({ ...failed, error: { code: "capture_failed", message: "x".repeat(501) } }),
-    ).toThrow();
+    ).toThrow("Expected <=500");
   });
 
   test.each([
@@ -293,130 +281,42 @@ describe("selection contracts", () => {
       schema: PutSelectionCommandSchema,
       type: "selection.put",
       payload: { selection: selectionFixture(), imageAction: "replace" },
-      accepted: false,
     },
     {
       schema: ActivateSelectionCommandSchema,
       type: "selection.activate",
       payload: { selectionId: "selection-1" },
-      accepted: false,
     },
     {
       schema: DeleteSelectionCommandSchema,
       type: "selection.delete",
       payload: { selectionId: "selection-1" },
-      accepted: false,
     },
-    {
-      schema: GetSnapshotCommandSchema,
-      type: "snapshot.get",
-      payload: { selectionId: "selection-1" },
-      accepted: true,
-    },
-  ])(
-    "$type without an expected revision is accepted: $accepted",
-    ({ schema, type, payload, accepted }) => {
-      const command = {
-        protocol: "marimo-lens.command",
-        version: WIDGET_TRANSPORT_VERSION,
-        requestId: "request-1",
-        type,
-        payload,
-      };
-      const parse = () => parseContract(schema, command, "command");
-      if (accepted) expect(parse()).toMatchObject({ payload });
-      else expect(parse).toThrow();
-    },
-  );
+  ])("rejects $type with a missing expected revision", ({ schema, type, payload }) => {
+    const command = {
+      protocol: "marimo-lens.command",
+      version: WIDGET_TRANSPORT_VERSION,
+      requestId: "request-1",
+      type,
+      payload,
+    };
+    expect(() => parseContract(schema, command, "command")).toThrow('Expected "expectedRevision"');
+  });
 
   test.each([
-    { status: "available", imageAction: "clear", accepted: false },
-    { status: "pending", imageAction: "replace", accepted: false },
-    { status: "pending", imageAction: "clear", accepted: true },
-    { status: "available", imageAction: "replace", accepted: true },
-  ] as const)(
-    "a $status snapshot with imageAction $imageAction is accepted: $accepted",
-    ({ status, imageAction, accepted }) => {
-      const selection =
-        status === "pending" ? selectionFixture({ snapshot: { status } }) : selectionFixture();
-      const command = {
-        protocol: "marimo-lens.command",
-        version: WIDGET_TRANSPORT_VERSION,
-        requestId: "request-1",
-        type: "selection.put",
-        payload: { selection, imageAction, expectedRevision: 0 },
-      };
-      const parse = () => parseContract(PutSelectionCommandSchema, command, "command");
-      if (accepted) expect(parse()).toMatchObject({ payload: { imageAction } });
-      else expect(parse).toThrow("Snapshot status does not match imageAction");
-    },
-  );
+    { status: "pending", imageAction: "clear" },
+    { status: "available", imageAction: "replace" },
+  ] as const)("accepts $imageAction for a $status snapshot", ({ status, imageAction }) => {
+    expect(parsePut(status, imageAction).payload.imageAction).toBe(imageAction);
+  });
 
-  describe("selection resolution events", () => {
-    const event = {
-      protocol: "marimo-lens.event",
-      version: WIDGET_TRANSPORT_VERSION,
-      type: "selection.resolved",
-      revision: 4,
-      payload: {
-        selections: [
-          {
-            selectionId: "selection-1",
-            label: "S1",
-            target: {
-              kind: "notebook",
-              cellIds: ["cell-1"],
-              documentId: "document-1",
-              documentPath: "/",
-            },
-          },
-        ],
-        resolvedAt: "2026-07-14T10:05:00Z",
-        summary: "Updated the chart cell.",
-      },
-    };
-
-    const [resolved] = event.payload.selections;
-    const { target: _, ...withoutTarget } = resolved!;
-
-    test("reads a resolution event", () => {
-      expect(parseContract(SelectionResolvedEventSchema, event, "event")).toEqual(event);
-    });
-
-    test.each([
-      {
-        name: "a repeated selection",
-        value: {
-          ...event,
-          payload: {
-            ...event.payload,
-            selections: [...event.payload.selections, ...event.payload.selections],
-          },
-        },
-      },
-      {
-        // 121 emoji are 242 UTF-16 code units, past the summary bound Python counts the same way.
-        name: "a summary past its UTF-16 bound",
-        value: { ...event, payload: { ...event.payload, summary: "😀".repeat(121) } },
-      },
-      {
-        name: "another protocol version",
-        value: { ...event, version: WIDGET_TRANSPORT_VERSION + 1 },
-      },
-      {
-        name: "a label outside the S1, S2, … sequence",
-        value: {
-          ...event,
-          payload: { ...event.payload, selections: [{ ...resolved, label: "S0" }] },
-        },
-      },
-      {
-        name: "a selection without its target",
-        value: { ...event, payload: { ...event.payload, selections: [withoutTarget] } },
-      },
-    ])("rejects $name", ({ value }) => {
-      expect(() => parseContract(SelectionResolvedEventSchema, value, "event")).toThrow();
-    });
+  test.each([
+    { status: "available", imageAction: "clear" },
+    { status: "pending", imageAction: "replace" },
+  ] as const)("rejects $imageAction for a $status snapshot", ({ status, imageAction }) => {
+    expect(() => parsePut(status, imageAction)).toThrow(
+      "Snapshot status does not match imageAction",
+    );
   });
 
   describe("attention events", () => {
@@ -429,7 +329,7 @@ describe("selection contracts", () => {
       protocol: "marimo-lens.event",
       version: WIDGET_TRANSPORT_VERSION,
       type: "attention.reveal",
-      payload: { id: "reveal-1", steps: [step], durationMs: 8_000 },
+      payload: { id: "reveal-1", steps: [step], durationMs: 8000 },
     };
     const activity = {
       protocol: "marimo-lens.event",
@@ -437,8 +337,14 @@ describe("selection contracts", () => {
       type: "attention.activity.start",
       payload: {
         activityId: "activity-1",
-        address: { kind: "selection", selectionId: "selection-1", revision: 4 },
-        durationMs: 8_000,
+        address: {
+          kind: "selection",
+          selectionId: "selection-1",
+          revision: 4,
+          label: "S1",
+          target: { kind: "notebook", cellIds: ["cell-1"] },
+        },
+        durationMs: 8000,
         label: "On it",
         message: "Updating the aggregation.",
       },
@@ -450,6 +356,11 @@ describe("selection contracts", () => {
         name: "a held reveal",
         schema: AttentionRevealEventSchema,
         value: { ...reveal, payload: { id: "held", steps: [step] } },
+      },
+      {
+        name: "work on a chat request with no cell",
+        schema: AttentionActivityStartEventSchema,
+        value: { ...activity, payload: { activityId: "e-chat", durationMs: 300_000 } },
       },
       { name: "a timed activity", schema: AttentionActivityStartEventSchema, value: activity },
       {
@@ -504,7 +415,10 @@ describe("selection contracts", () => {
       {
         name: "a reveal past 16 steps",
         schema: AttentionRevealEventSchema,
-        value: { ...reveal, payload: { ...reveal.payload, steps: Array(17).fill(step) } },
+        value: {
+          ...reveal,
+          payload: { ...reveal.payload, steps: Array.from({ length: 17 }, () => ({ ...step })) },
+        },
       },
       {
         name: "a label past 40 units",
@@ -531,7 +445,9 @@ describe("selection contracts", () => {
         },
       },
     ])("rejects $name", ({ schema, value }) => {
-      expect(() => parseContract(schema, value, "event")).toThrow();
+      expect(() => parseContract(schema, value, "event")).toThrow(
+        "event failed contract validation",
+      );
     });
   });
 });
@@ -548,7 +464,141 @@ test("target media names a page or a time span that ends after it starts", () =>
   expect(() => parseTargetMedia({ path: "animation.mp4", start: 4, end: 4 })).toThrow(
     "Media end must come after its start",
   );
-  expect(() => parseTargetMedia({ path: "report.pdf", sheet: 1 })).toThrow();
+  expect(() => parseTargetMedia({ path: "report.pdf", sheet: 1 })).toThrow('received "sheet"');
+});
+
+describe("mark authors and comments", () => {
+  const claude = { kind: "agent" as const, name: "Claude", color: "crimson" as const };
+  const comment = {
+    id: "comment-1",
+    author: claude,
+    text: "Checked.",
+    createdAt: "2026-07-14T10:02:00Z",
+  };
+
+  test.each([
+    ANALYST,
+    claude,
+    { kind: "person" as const, name: "A".repeat(64), color: "blue" as const },
+  ])("accepts the author $name", (author) => {
+    expect(parseContract(AuthorSchema, author, "author")).toEqual(author);
+  });
+
+  test.each([
+    { ...claude, color: "#d97757" },
+    { ...claude, color: "Crimson" },
+    { ...claude, color: "orange" },
+    { ...claude, name: "" },
+    { ...claude, name: "A".repeat(65) },
+    { ...claude, kind: "robot" },
+  ])("rejects the author %o", (author) => {
+    expect(() => parseContract(AuthorSchema, author, "author")).toThrow(
+      "author failed contract validation",
+    );
+  });
+
+  test("a selection holds at most 32 comments, each with text", () => {
+    const comments = Array.from({ length: 32 }, (_, index) => ({
+      ...comment,
+      id: `comment-${index}`,
+    }));
+
+    expect(parseSelectionFixture({ comments }).comments).toHaveLength(32);
+    expect(() => parseSelectionFixture({ comments: [...comments, comment] })).toThrow(
+      "Expected <=32",
+    );
+    expect(() => parseSelectionFixture({ comments: [{ ...comment, text: "" }] })).toThrow(
+      "String must not be blank",
+    );
+  });
+
+  test.each([{ documentId: "doc" }, { documentPath: "/" }])(
+    "a notebook target needs both document fields when it carries %o",
+    (document) => {
+      const target = { kind: "notebook", cellIds: ["cell-1"], ...document };
+      expect(() =>
+        parseContract(SelectionSchema, { ...selectionFixture(), target }, "selection"),
+      ).toThrow("names its document by both id and path");
+    },
+  );
+
+  test("a notebook target may name no document, and a DOM target must", () => {
+    const mark = selectionFixture({ author: claude });
+
+    expect(
+      parseContract(
+        SelectionSchema,
+        { ...mark, target: { kind: "notebook", cellIds: ["cell-1"] } },
+        "selection",
+      ).target,
+    ).toEqual({ kind: "notebook", cellIds: ["cell-1"] });
+    expect(() =>
+      parseContract(
+        SelectionSchema,
+        {
+          ...mark,
+          target: { kind: "dom", cellIds: ["cell-1"], sources: [], domSelector: "#report" },
+        },
+        "selection",
+      ),
+    ).toThrow('Expected "documentId"');
+  });
+
+  test("a target names the view and notebook source its document shows", () => {
+    const target = {
+      kind: "dom",
+      cellIds: [],
+      sources: [],
+      documentId: "doc",
+      documentPath: "/studio/report",
+      viewKey: "report",
+      sourceKey: "sales.py",
+      domSelector: "#banner",
+    };
+    const parsed = (keys: Record<string, string>) =>
+      parseContract(
+        SelectionSchema,
+        { ...selectionFixture(), target: { ...target, ...keys } },
+        "selection",
+      ).target;
+
+    expect(parsed({})).toEqual(target);
+    expect(parsed({ viewKey: "v".repeat(128) })).toMatchObject({ viewKey: "v".repeat(128) });
+    expect(() => parsed({ viewKey: "v".repeat(129) })).toThrow("Expected <=128");
+    expect(() => parsed({ sourceKey: "   " })).toThrow("must not be blank");
+    expect(
+      parseContract(
+        SelectionSchema,
+        {
+          ...selectionFixture({ author: claude }),
+          target: { kind: "notebook", cellIds: ["cell-1"], sourceKey: "sales.py" },
+        },
+        "selection",
+      ).target,
+    ).toEqual({ kind: "notebook", cellIds: ["cell-1"], sourceKey: "sales.py" });
+  });
+
+  test.each([
+    { color: "#ffff00", darken: 0, text: "#0f172a" },
+    { color: "#ffff00", darken: 0.14, text: "#0f172a" },
+    { color: "#0880ea", darken: 0, text: "#0f172a" },
+    { color: "#0b68cb", darken: 0, text: "#f8fafc" },
+    { color: "#7c3aed", darken: 0.14, text: "#f8fafc" },
+  ])("reads $text on $color darkened by $darken", ({ color, darken, text }) => {
+    expect(textOn(color, darken)).toBe(text);
+  });
+});
+
+test("the browser and the kernel speak the same protocol version", () => {
+  const python = readFileSync(
+    new URL(
+      "../../marimo-lens/src/marimo_lens/_adapters/anywidget/protocol/messages.py",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+
+  expect(python).toMatch(new RegExp(`^PROTOCOL_VERSION = ${WIDGET_TRANSPORT_VERSION}$`, "m"));
 });
 
 describe("selection anchor frames", () => {
@@ -567,7 +617,7 @@ describe("selection anchor frames", () => {
         }),
         "selection",
       ),
-    ).toThrow();
+    ).toThrow("DOM hint bounds extend beyond their target");
   });
 });
 
@@ -585,27 +635,254 @@ test("an output capture response tolerates fields this version does not know", (
   expect(
     parseContract(
       OutputCaptureResponsePayloadSchema,
-      { outputCellId: "cell-view", image, trace: "browser" },
+      { outputCellId: "cell-view", viewId: "view-1", image, trace: "browser" },
       "payload",
     ),
-  ).toEqual({ outputCellId: "cell-view", image });
+  ).toEqual({ outputCellId: "cell-view", viewId: "view-1", image });
 });
 
-describe("open chat requests", () => {
-  test("reads the chat requests every Lens of a runtime shows", () => {
-    const chats = [
-      { id: "chat-1", note: "Why is Central low?", openedAt: "2026-07-14T10:06:00Z" },
-      { id: "chat-2", note: "Add a 2026 column", openedAt: "2026-07-14T10:08:00Z" },
-    ];
+describe("output capture addressing", () => {
+  const command = {
+    protocol: "marimo-lens.command",
+    version: WIDGET_TRANSPORT_VERSION,
+    requestId: "capture-1",
+    type: "output.capture",
+    payload: { viewId: "view-1", outputCellId: "cell-view" },
+  };
 
-    expect(v.parse(ChatsSchema, chats)).toEqual(chats);
-    expect(parseChatsTrait([])).toEqual([]);
+  test("a capture command names the one view that captures", () => {
+    expect(parseOutputCaptureCommand(command).payload).toEqual({
+      viewId: "view-1",
+      outputCellId: "cell-view",
+    });
+    expect(() =>
+      parseOutputCaptureCommand({ ...command, payload: { outputCellId: "cell-view" } }),
+    ).toThrow('Expected "viewId"');
   });
 
-  test("rejects more chat requests than a runtime keeps open", () => {
-    const chat = { id: "chat-1", note: "Why?", openedAt: "2026-07-14T10:06:00Z" };
+  test("a ready view names its document and the keys its host gave it", () => {
+    const ready = {
+      protocol: "marimo-lens.event",
+      version: WIDGET_TRANSPORT_VERSION,
+      type: "output.capture.ready",
+      payload: {
+        viewId: "view-1",
+        documentId: "document:page",
+        documentPath: "/apps/sales",
+        viewKey: "studio:sales",
+        sourceKey: "notebooks/sales.py",
+      },
+    };
 
-    expect(() => parseChatsTrait(Array(17).fill(chat))).toThrow();
-    expect(() => parseChatsTrait(null)).toThrow();
+    expect(parse(OutputCaptureReadinessEventSchema, ready)).toEqual(ready);
+    expect(() =>
+      parse(OutputCaptureReadinessEventSchema, {
+        ...ready,
+        payload: { viewId: "view-1", documentPath: "/apps/sales" },
+      }),
+    ).toThrow('Expected "documentId"');
+    expect(() =>
+      parse(OutputCaptureReadinessEventSchema, {
+        ...ready,
+        payload: { ...ready.payload, viewKey: " " },
+      }),
+    ).toThrow("String must not be blank");
+    expect(
+      parse(OutputCaptureReadinessEventSchema, {
+        ...ready,
+        type: "output.capture.unready",
+        payload: { viewId: "view-1" },
+      }).payload,
+    ).toEqual({ viewId: "view-1" });
   });
 });
+
+describe("cell names", () => {
+  test("reads every cell by its ID, with its name or null for an unnamed cell", () => {
+    const names = { Hbol: "imports", vblA: null };
+
+    expect(parseCellNamesTrait(names)).toEqual(names);
+  });
+
+  test("rejects more names than the kernel sends", () => {
+    expect(() =>
+      parseCellNamesTrait(
+        Object.fromEntries(Array.from({ length: 1001 }, (_, i) => [`c${i}`, `cell_${i}`])),
+      ),
+    ).toThrow("Expected <=1000");
+  });
+});
+
+describe("requests", () => {
+  const states = readFixture("requests.json");
+  const chat = states["open chat"];
+  const interrupted = states.interrupted;
+  const replied = states["replied at a cell"];
+  const read = states.read;
+  const { label: _label, ...unlabeled } = replied;
+  const { selection: _selection, ...unplaced } = interrupted;
+  const { resolvedAt: _resolvedAt, ...unresolved } = replied;
+  const { readAt: _readAt, ...unread } = read;
+
+  test("reads every state in requests.json", () => {
+    const requests = Object.values(states);
+
+    expect(parseRequestsTrait(requests)).toEqual(requests);
+    expect(parseRequestsTrait([])).toEqual([]);
+  });
+
+  test.each([
+    { name: "a chat request with a label", request: { ...chat, label: "S1" } },
+    { name: "a selection request without its label", request: unlabeled },
+    {
+      name: "an open selection that no kernel interrupted",
+      request: { ...interrupted, interrupted: undefined },
+    },
+    { name: "an interrupted request without a selection to reopen", request: unplaced },
+    { name: "a reply without its time", request: unresolved },
+    { name: "a read request without its time", request: unread },
+    { name: "a state outside open, replied, and read", request: { ...replied, state: "settled" } },
+    {
+      name: "a question about lost code that is not lost",
+      request: { ...read, question: { about: "undone" } },
+    },
+    {
+      name: "a question about one standing alone",
+      request: {
+        ...read,
+        question: {
+          about: "disagreement",
+          said: [{ standing: "confirmed", by: "Ana", at: "2026-07-14T11:00:00Z" }],
+        },
+      },
+    },
+    {
+      name: "an agent's answer without a standing",
+      request: {
+        ...read,
+        question: {
+          about: "answer",
+          standing: null,
+          quote: "Never mind.",
+          by: "Claude",
+          at: "2026-07-14T11:00:00Z",
+        },
+      },
+    },
+    {
+      name: "a loss in code that lost nothing",
+      request: { ...read, code: { lostBy: { kind: "file", at: "2026-07-14T11:00:00Z" } } },
+    },
+    {
+      name: "a receipt at a cell and at a DOM target",
+      request: {
+        ...replied,
+        receipt: { cellId: "PKri", target: { kind: "dom" } },
+      },
+    },
+  ])("rejects $name", ({ request }) => {
+    expect(() => parseRequestsTrait([request])).toThrow("Lens requests failed contract validation");
+  });
+
+  test("rejects a request listed twice", () => {
+    expect(() => parseRequestsTrait([chat, { ...chat }])).toThrow("Request ids must be unique");
+  });
+});
+
+test("the record is a file beside the notebook or this session", () => {
+  const { notebook, session } = readFixture("record.json");
+
+  const unsaved = { keeps: "notebook", path: null } as const;
+  expect(parseRecordTrait(unsaved)).toEqual(unsaved);
+  expect(parseRecordTrait(notebook)).toEqual(notebook);
+  expect(parseRecordTrait(session)).toEqual(session);
+  expect(() => parseRecordTrait({ keeps: "notebook" })).toThrow('Expected "path"');
+});
+
+describe("record commands", () => {
+  const document = { documentId: "doc", documentPath: "/", expectedRevision: 3 };
+
+  test.each([
+    selectionCommand("request.read", { opening: "e-opening-1" }),
+    selectionCommand("standing.set", {
+      requestId: "selection-1",
+      opening: "e-opening-1",
+      standing: "withdrawn",
+    }),
+    selectionCommand("standing.set", {
+      requestId: "selection-1",
+      opening: "e-opening-1",
+      standing: null,
+    }),
+    selectionCommand("record.stop", {}),
+    selectionCommand("image.get", { sha256: "a".repeat(64) }),
+    selectionCommand("selection.reopen", {
+      selectionId: "selection-1",
+      opening: "e-opening-1",
+      ...document,
+    }),
+    selectionCommand("selection.reopen", {
+      selectionId: "selection-1",
+      opening: "e-opening-1",
+      ...document,
+      viewKey: "report",
+      sourceKey: "sales.py",
+    }),
+  ])("reads $type $payload", (value) => {
+    expect(parseContract(ClientCommandSchema, value, "command")).toEqual(value);
+  });
+
+  test.each([
+    selectionCommand("request.read", { requestId: "selection-1" }),
+    selectionCommand("standing.set", { requestId: "selection-1", standing: "withdrawn" }),
+    selectionCommand("standing.set", { requestId: "selection-1", opening: "", standing: null }),
+    selectionCommand("standing.set", {
+      requestId: "selection-1",
+      opening: "e-opening-1",
+      standing: "kept",
+    }),
+    selectionCommand("image.get", { sha256: "../../secrets" }),
+    selectionCommand("selection.reopen", { selectionId: "selection-1", ...document }),
+  ])("rejects $type with a payload outside its contract", (value) => {
+    expect(() => parseContract(ClientCommandSchema, value, "command")).toThrow(
+      "command failed contract validation",
+    );
+  });
+});
+
+function readFixture(file: string): Record<string, TransportRecord> {
+  const value: Record<string, TransportRecord> = JSON.parse(
+    readFileSync(new URL(`./${file}`, import.meta.url), "utf8"),
+  );
+  return value;
+}
+
+function parseSelectionFixture(overrides: Partial<Selection>) {
+  return parseContract(SelectionSchema, selectionFixture(overrides), "selection");
+}
+
+function selectionCommand(type: string, payload: TransportRecord) {
+  return {
+    protocol: "marimo-lens.command",
+    version: WIDGET_TRANSPORT_VERSION,
+    requestId: "request-1",
+    type,
+    payload,
+  };
+}
+
+function parsePut(status: "pending" | "available", imageAction: "clear" | "replace") {
+  const selection =
+    status === "pending" ? selectionFixture({ snapshot: { status } }) : selectionFixture();
+  return parseContract(
+    PutSelectionCommandSchema,
+    {
+      protocol: "marimo-lens.command",
+      version: WIDGET_TRANSPORT_VERSION,
+      requestId: "request-1",
+      type: "selection.put",
+      payload: { selection, imageAction, expectedRevision: 0, commit: false },
+    },
+    "command",
+  );
+}

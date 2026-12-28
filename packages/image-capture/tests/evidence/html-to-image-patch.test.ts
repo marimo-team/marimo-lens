@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { anchorForDetail, relativeOutputBounds } from "../../src/evidence/geometry";
 import { captureSelectionSnapshot } from "../../src/evidence/image";
-import { assertCapturableIframes, elementCaptureGeometry } from "../../src/evidence/raster";
+import { assertCapturableIframes, captureElementRaster } from "../../src/evidence/raster";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -18,16 +18,18 @@ describe("html-to-image patch", () => {
   test("copies same-origin iframe body content once", async () => {
     mockOwnerComputedStyle(window);
     const iframe = document.createElement("iframe");
-    document.body.appendChild(iframe);
+    document.body.append(iframe);
     mockOwnerComputedStyle(iframe.contentWindow!);
     const iframeBody = iframe.contentDocument?.body;
     expect(iframeBody).toBeDefined();
-    if (!iframeBody) return;
+    if (!iframeBody) {
+      return;
+    }
 
     const renderedOutput = iframe.contentDocument.createElement("div");
     renderedOutput.dataset.iframeOutput = "";
     renderedOutput.textContent = "Rendered once";
-    iframeBody.appendChild(renderedOutput);
+    iframeBody.append(renderedOutput);
 
     const clone = await cloneNode(iframe, { skipFonts: true }, true);
 
@@ -38,8 +40,8 @@ describe("html-to-image patch", () => {
     for (const clone of [cloneNode, cloneNodeEs]) {
       const output = document.createElement("div");
       const iframe = document.createElement("iframe");
-      output.appendChild(iframe);
-      document.body.appendChild(output);
+      output.append(iframe);
+      document.body.append(output);
       const sourceDocument = iframe.contentDocument;
       expect(sourceDocument?.body).toBeDefined();
       assertCapturableIframes(output);
@@ -59,7 +61,7 @@ describe("html-to-image patch", () => {
 
   test("resolves iframe resources before adopting the body into the notebook document", async () => {
     installOwnerRasterHarness(window, true);
-    const fetchResource = vi.fn().mockImplementation(
+    const fetchResource = vi.fn<typeof fetch>().mockImplementation(
       async () =>
         new Response(new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }), {
           status: 200,
@@ -69,8 +71,8 @@ describe("html-to-image patch", () => {
 
     const output = document.createElement("div");
     const iframe = document.createElement("iframe");
-    output.appendChild(iframe);
-    document.body.appendChild(output);
+    output.append(iframe);
+    document.body.append(output);
     const iframeWindow = frameRealm(iframe);
     mockOwnerComputedStyle(iframeWindow);
 
@@ -78,24 +80,24 @@ describe("html-to-image patch", () => {
     mockImageLoads(iframeWindow);
     const base = iframeDocument.createElement("base");
     base.href = "https://iframe.example/notebook-assets/";
-    iframeDocument.head.appendChild(base);
+    iframeDocument.head.append(base);
     const chart = iframeDocument.createElement("div");
     chart.style.backgroundImage = 'url("chart-background.png")';
-    iframeDocument.body.appendChild(chart);
+    iframeDocument.body.append(chart);
     const chartImage = iframeDocument.createElement("img");
     chartImage.setAttribute("src", "chart-image.png");
-    iframeDocument.body.appendChild(chartImage);
+    iframeDocument.body.append(chartImage);
 
     const nestedIframe = iframeDocument.createElement("iframe");
-    iframeDocument.body.appendChild(nestedIframe);
+    iframeDocument.body.append(nestedIframe);
     mockOwnerComputedStyle(nestedIframe.contentWindow!);
     const nestedDocument = nestedIframe.contentDocument!;
     const nestedBase = nestedDocument.createElement("base");
     nestedBase.href = "https://iframe.example/nested-assets/";
-    nestedDocument.head.appendChild(nestedBase);
+    nestedDocument.head.append(nestedBase);
     const nestedChart = nestedDocument.createElement("div");
     nestedChart.style.backgroundImage = 'url("nested-background.png")';
-    nestedDocument.body.appendChild(nestedChart);
+    nestedDocument.body.append(nestedChart);
 
     await toPng(output, {
       width: 320,
@@ -126,8 +128,8 @@ describe("html-to-image patch", () => {
     const renderedOutput = document.createElement("div");
     renderedOutput.dataset.scrolledOutput = "";
     renderedOutput.textContent = "Visible after scrolling";
-    output.appendChild(renderedOutput);
-    document.body.appendChild(output);
+    output.append(renderedOutput);
+    document.body.append(output);
     Object.defineProperties(output, {
       scrollWidth: { configurable: true, value: 800 },
       scrollHeight: { configurable: true, value: 600 },
@@ -136,13 +138,14 @@ describe("html-to-image patch", () => {
     });
     output.getBoundingClientRect = () => new DOMRect(0, 0, 400, 240);
 
-    const geometry = elementCaptureGeometry(output, false);
-    const dataUrl = await toSvg(output, {
-      width: geometry.width,
-      height: geometry.height,
-      style: geometry.style,
-      skipFonts: true,
-    });
+    let dataUrl = "";
+    const rendered = new Error("rendered");
+    await expect(
+      captureElementRaster(output, "white", false, undefined, async (node, options) => {
+        dataUrl = await toSvg(node, { ...options, skipFonts: true });
+        throw rendered;
+      }),
+    ).rejects.toBe(rendered);
     const svg = new DOMParser().parseFromString(
       decodeURIComponent(dataUrl.slice(dataUrl.indexOf(",") + 1)),
       "image/svg+xml",
@@ -167,7 +170,7 @@ describe("html-to-image patch", () => {
 
   test("rasterizes a secondary-document root entirely in its owner realm", async () => {
     const frame = document.createElement("iframe");
-    document.body.appendChild(frame);
+    document.body.append(frame);
     const ownerDocument = frame.contentDocument!;
     const ownerWindow = frameRealm(frame);
     const harness = installOwnerRasterHarness(ownerWindow, true);
@@ -178,7 +181,7 @@ describe("html-to-image patch", () => {
     const ownerSerialize = vi.spyOn(ownerWindow.XMLSerializer.prototype, "serializeToString");
     const output = ownerDocument.createElement("div");
     output.textContent = "Secondary notebook output";
-    ownerDocument.body.appendChild(output);
+    ownerDocument.body.append(output);
     output.getBoundingClientRect = () => new ownerWindow.DOMRect(0, 0, 480, 260);
 
     const dataUrl = await toPngEs(output, {
@@ -204,12 +207,12 @@ describe("html-to-image patch", () => {
 
   test("rasterizes while the owner document is hidden", async () => {
     const frame = document.createElement("iframe");
-    document.body.appendChild(frame);
+    document.body.append(frame);
     const ownerDocument = frame.contentDocument!;
     const ownerWindow = frameRealm(frame);
-    const decode = vi.fn(() => new Promise<void>(() => {}));
+    const decode = vi.fn<HTMLImageElement["decode"]>(() => new Promise<void>(() => {}));
     const harness = installOwnerRasterHarness(ownerWindow, true, decode);
-    const requestFrame = vi.fn(() => 1);
+    const requestFrame = vi.fn<typeof requestAnimationFrame>(() => 1);
     Object.defineProperty(ownerDocument, "hidden", {
       configurable: true,
       get: () => true,
@@ -220,7 +223,7 @@ describe("html-to-image patch", () => {
     });
     const output = ownerDocument.createElement("div");
     output.textContent = "Backgrounded notebook output";
-    ownerDocument.body.appendChild(output);
+    ownerDocument.body.append(output);
 
     const dataUrl = await toPngEs(output, {
       width: 320,
@@ -238,13 +241,13 @@ describe("html-to-image patch", () => {
 
   test("rejects an image decode failure", async () => {
     const frame = document.createElement("iframe");
-    document.body.appendChild(frame);
+    document.body.append(frame);
     const ownerDocument = frame.contentDocument!;
     const ownerWindow = frameRealm(frame);
     const error = new ownerWindow.DOMException("Raster decode failed", "EncodingError");
     installOwnerRasterHarness(ownerWindow, true, () => Promise.reject(error));
     const output = ownerDocument.createElement("div");
-    ownerDocument.body.appendChild(output);
+    ownerDocument.body.append(output);
 
     await expect(
       toPng(output, {
@@ -259,12 +262,12 @@ describe("html-to-image patch", () => {
 
   test("normalizes cancellation from another realm after real rasterization", async () => {
     const frame = document.createElement("iframe");
-    document.body.appendChild(frame);
+    document.body.append(frame);
     const ownerDocument = frame.contentDocument!;
     const ownerWindow = frameRealm(frame);
     const harness = installOwnerRasterHarness(ownerWindow, false);
     const output = ownerDocument.createElement("div");
-    ownerDocument.body.appendChild(output);
+    ownerDocument.body.append(output);
     output.getBoundingClientRect = () => new ownerWindow.DOMRect(0, 0, 400, 240);
     Object.defineProperties(output, {
       scrollWidth: { configurable: true, value: 400 },
@@ -273,7 +276,7 @@ describe("html-to-image patch", () => {
     const controller = new AbortController();
     const capture = captureSelectionSnapshot({
       selectionId: "selection-secondary",
-      label: "S1",
+      marker: { label: "S1", color: "#0880ea" },
       anchor: { kind: "point", x: 0.5, y: 0.5 },
       output,
       signal: controller.signal,
@@ -316,7 +319,9 @@ function installOwnerRasterHarness(
     set src(value: string) {
       this.#src = value;
       images.push(this);
-      if (autoLoad) ownerWindow.queueMicrotask(() => this.finishLoad());
+      if (autoLoad) {
+        ownerWindow.queueMicrotask(() => this.finishLoad());
+      }
     }
 
     finishLoad(): void {
@@ -325,7 +330,7 @@ function installOwnerRasterHarness(
       this.onload?.(load);
     }
   }
-  const images: OwnerImage[] = [];
+  const images: Array<OwnerImage> = [];
   const context = {
     fillStyle: "",
     fillRect: vi.fn<CanvasRenderingContext2D["fillRect"]>(),
@@ -360,14 +365,18 @@ function mockOwnerComputedStyle(ownerWindow: Window): void {
   const pseudoStyle = ownerWindow.document.createElement("div").style;
   pseudoStyle.setProperty("content", "none");
   vi.spyOn(ownerWindow, "getComputedStyle").mockImplementation((element, pseudo) => {
-    if (pseudo) return pseudoStyle;
+    if (pseudo) {
+      return pseudoStyle;
+    }
     return nativeStyle(element);
   });
 }
 
 function mockImageLoads(ownerWindow: OwnerRealm): void {
   const descriptor = Object.getOwnPropertyDescriptor(ownerWindow.HTMLImageElement.prototype, "src");
-  if (!descriptor?.set) throw new Error("Image source setter must be available");
+  if (!descriptor?.set) {
+    throw new Error("Image source setter must be available");
+  }
   vi.spyOn(ownerWindow.HTMLImageElement.prototype, "src", "set").mockImplementation(function (
     this: HTMLImageElement,
     value: string,
@@ -407,6 +416,8 @@ interface CanvasContextOwner {
 
 function frameRealm(frame: HTMLIFrameElement): OwnerRealm {
   const ownerWindow = frame.contentWindow?.self;
-  if (!ownerWindow) throw new Error("Iframe window must be available");
+  if (!ownerWindow) {
+    throw new Error("Iframe window must be available");
+  }
   return ownerWindow;
 }

@@ -1,0 +1,445 @@
+{
+  "read": {
+    "id": "selection-1",
+    "opening": "e-0000000000000001",
+    "channel": "selection",
+    "label": "S1",
+    "note": "Sort the table by net",
+    "openedAt": "2026-07-14T09:00:00+00:00",
+    "state": "read",
+    "resolvedAt": "2026-07-14T09:04:00+00:00",
+    "summary": "Sorted by net, descending.",
+    "readAt": "2026-07-14T09:10:00+00:00",
+    "selection": {
+      "target": {
+        "kind": "notebook",
+        "cellIds": ["Hbol"],
+        "documentId": "document-1",
+        "documentPath": "/"
+      },
+      "anchor": {
+        "kind": "point",
+        "x": 0.3,
+        "y": 0.6
+      },
+      "description": {
+        "label": "load_sales"
+      }
+    },
+    "image": {
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "width": 480,
+      "height": 280,
+      "capturedAt": "2026-07-14T09:00:00+00:00",
+      "outdated": false
+    }
+  },
+  "read, still wanted after its change was lost": {
+    "id": "selection-2",
+    "opening": "e-0000000000000002",
+    "channel": "selection",
+    "label": "S2",
+    "note": "Use months as the axis",
+    "openedAt": "2026-07-14T09:05:00+00:00",
+    "state": "read",
+    "resolvedAt": "2026-07-14T09:09:00+00:00",
+    "summary": "Changed the axis of trend_chart.",
+    "readAt": "2026-07-14T09:12:00+00:00",
+    "code": {
+      "lost": "all",
+      "lostBy": {
+        "kind": "file",
+        "at": "2026-07-14T09:40:00+00:00"
+      }
+    },
+    "standing": {
+      "value": "confirmed",
+      "by": "Ana",
+      "at": "2026-07-14T09:45:00+00:00"
+    },
+    "selection": {
+      "target": {
+        "kind": "notebook",
+        "cellIds": ["Xref"],
+        "documentId": "document-1",
+        "documentPath": "/"
+      },
+      "anchor": {
+        "kind": "point",
+        "x": 0.3,
+        "y": 0.6
+      },
+      "description": {
+        "label": "trend_chart"
+      }
+    },
+    "image": {
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "width": 480,
+      "height": 280,
+      "capturedAt": "2026-07-14T09:00:00+00:00",
+      "outdated": false
+    }
+  },
+  "read, asks after another request undid it": {
+    "id": "selection-3",
+    "opening": "e-0000000000000003",
+    "channel": "selection",
+    "label": "S3",
+    "note": "Drop the refunds",
+    "openedAt": "2026-07-14T09:15:00+00:00",
+    "state": "read",
+    "resolvedAt": "2026-07-14T09:20:00+00:00",
+    "summary": "Subtracted refunds in load_sales.",
+    "readAt": "2026-07-14T09:25:00+00:00",
+    "code": {
+      "lost": "all",
+      "lostBy": {
+        "kind": "request",
+        "request": "chat-00000000000a",
+        "at": "2026-07-14T10:12:00+00:00"
+      }
+    },
+    "standing": {
+      "value": "confirmed",
+      "by": "Ana",
+      "at": "2026-07-14T09:30:00+00:00"
+    },
+    "question": {
+      "about": "undone"
+    },
+    "selection": {
+      "target": {
+        "kind": "notebook",
+        "cellIds": ["Hbol"],
+        "documentId": "document-1",
+        "documentPath": "/"
+      },
+      "anchor": {
+        "kind": "point",
+        "x": 0.3,
+        "y": 0.6
+      },
+      "description": {
+        "label": "load_sales"
+      }
+    },
+    "image": {
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "width": 480,
+      "height": 280,
+      "capturedAt": "2026-07-14T09:00:00+00:00",
+      "outdated": false
+    }
+  },
+  "read, asks about an agent's reading of the person's words": {
+    "id": "selection-4",
+    "opening": "e-0000000000000004",
+    "channel": "selection",
+    "label": "S4",
+    "note": "Round the totals",
+    "openedAt": "2026-07-14T09:16:00+00:00",
+    "state": "read",
+    "resolvedAt": "2026-07-14T09:22:00+00:00",
+    "summary": "Rounded the totals to whole dollars.",
+    "readAt": "2026-07-14T09:26:00+00:00",
+    "question": {
+      "about": "answer",
+      "standing": "withdrawn",
+      "quote": "put the cents back",
+      "by": "Claude",
+      "at": "2026-07-14T10:20:00+00:00"
+    },
+    "selection": {
+      "target": {
+        "kind": "notebook",
+        "cellIds": ["Hbol"],
+        "documentId": "document-1",
+        "documentPath": "/"
+      },
+      "anchor": {
+        "kind": "point",
+        "x": 0.3,
+        "y": 0.6
+      },
+      "description": {
+        "label": "load_sales"
+      }
+    }
+  },
+  "read, asks about standings recorded apart": {
+    "id": "selection-5",
+    "opening": "e-0000000000000005",
+    "channel": "selection",
+    "label": "S5",
+    "note": "Label both charts with the same region colors",
+    "openedAt": "2026-07-14T09:17:00+00:00",
+    "state": "read",
+    "resolvedAt": "2026-07-14T09:23:00+00:00",
+    "summary": "Both charts use the tableau10 scheme.",
+    "readAt": "2026-07-14T09:27:00+00:00",
+    "question": {
+      "about": "disagreement",
+      "said": [
+        {
+          "standing": "confirmed",
+          "by": "Ana",
+          "at": "2026-07-14T09:50:00+00:00"
+        },
+        {
+          "standing": "withdrawn",
+          "by": "Ben",
+          "at": "2026-07-14T09:52:00+00:00"
+        }
+      ]
+    },
+    "selection": {
+      "target": {
+        "kind": "notebook",
+        "cellIds": ["Xref"],
+        "documentId": "document-1",
+        "documentPath": "/"
+      },
+      "anchor": {
+        "kind": "point",
+        "x": 0.3,
+        "y": 0.6
+      },
+      "description": {
+        "label": "trend_chart"
+      }
+    }
+  },
+  "read, unknown code": {
+    "id": "selection-6",
+    "opening": "e-0000000000000006",
+    "channel": "selection",
+    "label": "S6",
+    "note": "Net of chargebacks",
+    "openedAt": "2026-07-14T09:18:00+00:00",
+    "state": "read",
+    "resolvedAt": "2026-07-14T09:24:00+00:00",
+    "summary": "Subtracted chargebacks.",
+    "readAt": "2026-07-14T09:28:00+00:00",
+    "code": {
+      "unknown": {
+        "count": 2,
+        "reason": "load_sales no longer parses."
+      }
+    }
+  },
+  "read, unreached code": {
+    "id": "selection-7",
+    "opening": "e-0000000000000007",
+    "channel": "selection",
+    "label": "S7",
+    "note": "Show every month on the chart",
+    "openedAt": "2026-07-14T09:19:00+00:00",
+    "state": "read",
+    "resolvedAt": "2026-07-14T09:26:00+00:00",
+    "summary": "The chart shows all twelve months.",
+    "readAt": "2026-07-14T09:29:00+00:00",
+    "code": {
+      "unreached": {
+        "count": 1,
+        "reason": "A later statement in trend_chart rebinds `trend` without reading it."
+      }
+    },
+    "selection": {
+      "target": {
+        "kind": "notebook",
+        "cellIds": ["Xref"],
+        "documentId": "document-1",
+        "documentPath": "/"
+      },
+      "anchor": {
+        "kind": "point",
+        "x": 0.3,
+        "y": 0.6
+      },
+      "description": {
+        "label": "trend_chart"
+      }
+    }
+  },
+  "read chat": {
+    "id": "chat-000000000008",
+    "opening": "e-0000000000000008",
+    "channel": "chat",
+    "note": "Which month had the most refunds?",
+    "openedAt": "2026-07-14T09:32:00+00:00",
+    "state": "read",
+    "resolvedAt": "2026-07-14T09:33:00+00:00",
+    "summary": "June, with 106 in refunds.",
+    "readAt": "2026-07-14T09:34:00+00:00"
+  },
+  "interrupted": {
+    "id": "selection-9",
+    "opening": "e-0000000000000009",
+    "channel": "selection",
+    "label": "S9",
+    "note": "Why does Central dip in June?",
+    "openedAt": "2026-07-14T09:35:00+00:00",
+    "state": "open",
+    "interrupted": true,
+    "author": "Ana",
+    "selection": {
+      "target": {
+        "kind": "notebook",
+        "cellIds": ["PKri"],
+        "documentId": "document-1",
+        "documentPath": "/"
+      },
+      "anchor": {
+        "kind": "point",
+        "x": 0.5,
+        "y": 0.7
+      },
+      "description": {
+        "label": "net_chart"
+      }
+    }
+  },
+  "replied chat at a cell's code, which undid another request": {
+    "id": "chat-00000000000a",
+    "opening": "e-000000000000000a",
+    "channel": "chat",
+    "note": "Put the refunds back",
+    "openedAt": "2026-07-14T10:10:00+00:00",
+    "state": "replied",
+    "resolvedAt": "2026-07-14T10:12:00+00:00",
+    "summary": "Added refunds back into net.",
+    "receipt": {
+      "cellId": "Hbol",
+      "at": "code"
+    },
+    "undid": [
+      {
+        "request": "selection-3",
+        "label": "S3",
+        "author": "Ana"
+      }
+    ]
+  },
+  "replied at a cell": {
+    "id": "selection-11",
+    "opening": "e-000000000000000b",
+    "channel": "selection",
+    "label": "S11",
+    "note": "Why is Central so low?",
+    "openedAt": "2026-07-14T10:14:00+00:00",
+    "state": "replied",
+    "resolvedAt": "2026-07-14T10:18:00+00:00",
+    "summary": "Central loses 45 a month to refunds, the most of any region.",
+    "receipt": {
+      "cellId": "PKri"
+    },
+    "selection": {
+      "target": {
+        "kind": "notebook",
+        "cellIds": ["PKri"],
+        "documentId": "document-1",
+        "documentPath": "/"
+      },
+      "anchor": {
+        "kind": "point",
+        "x": 0.5,
+        "y": 0.8
+      },
+      "description": {
+        "label": "net_chart"
+      }
+    },
+    "image": {
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "width": 480,
+      "height": 280,
+      "capturedAt": "2026-07-14T09:00:00+00:00",
+      "outdated": false
+    }
+  },
+  "replied, asks after an edit undid part of it": {
+    "id": "selection-12",
+    "opening": "e-000000000000000c",
+    "channel": "selection",
+    "label": "S12",
+    "note": "Start the y axis at zero",
+    "openedAt": "2026-07-14T10:15:00+00:00",
+    "state": "replied",
+    "resolvedAt": "2026-07-14T10:19:00+00:00",
+    "summary": "Both charts start at zero.",
+    "receipt": {
+      "cellId": "Xref"
+    },
+    "code": {
+      "lost": "partly",
+      "lostBy": {
+        "kind": "edit",
+        "at": "2026-07-14T10:25:00+00:00"
+      }
+    },
+    "question": {
+      "about": "undone"
+    },
+    "selection": {
+      "target": {
+        "kind": "notebook",
+        "cellIds": ["Xref"],
+        "documentId": "document-1",
+        "documentPath": "/"
+      },
+      "anchor": {
+        "kind": "point",
+        "x": 0.3,
+        "y": 0.6
+      },
+      "description": {
+        "label": "trend_chart"
+      }
+    }
+  },
+  "replied at a DOM target": {
+    "id": "selection-13",
+    "opening": "e-000000000000000d",
+    "channel": "selection",
+    "label": "S13",
+    "note": "Move the refunds line up",
+    "openedAt": "2026-07-14T10:16:00+00:00",
+    "state": "replied",
+    "resolvedAt": "2026-07-14T10:21:00+00:00",
+    "summary": "Moved the line above the totals.",
+    "receipt": {
+      "target": {
+        "kind": "dom",
+        "cellIds": ["Hbol"],
+        "sources": [
+          {
+            "cellId": "Hbol",
+            "selector": null
+          }
+        ],
+        "documentId": "document-1",
+        "documentPath": "/",
+        "domSelector": "#summary"
+      }
+    }
+  },
+  "replied chat without a place": {
+    "id": "chat-00000000000e",
+    "opening": "e-000000000000000e",
+    "channel": "chat",
+    "note": "How do refunds work here?",
+    "openedAt": "2026-07-14T10:22:00+00:00",
+    "state": "replied",
+    "resolvedAt": "2026-07-14T10:23:00+00:00",
+    "summary": "load_sales reads them from the refunds column."
+  },
+  "open chat": {
+    "id": "chat-00000000000f",
+    "opening": "e-000000000000000f",
+    "channel": "chat",
+    "note": "Which region drove the June spike?",
+    "openedAt": "2026-07-14T10:30:00+00:00",
+    "state": "open"
+  }
+}
