@@ -11,6 +11,7 @@ implementation, including a real host when the provider is marimo.
 | `NotebookReads`  | `KernelReads`, `NotebookFile`, `ScriptedNotebook` | `reads.py`   |
 | `Journal`        | `FileJournal`, `MemoryJournal`                    | `journal.py` |
 | `IntentSource`   | `GitHistory`                                      | `intent.py`  |
+| `AgentMessenger` | `MarimoAgents`, `ScriptedAgents`                  | `agents.py`  |
 
 ## `NotebookStream`
 
@@ -30,14 +31,15 @@ events serially in host order, starting with `Reset` or `Lost`. After
 
 `_adapters/marimo_host/discovery.py` looks for a validated local host
 belonging to the kernel process or an ancestor. It matches the real notebook
-path in the catalog at `ready`. The token stays out of the endpoint's
-representation.
+path in the catalog at `ready`. A bound endpoint supplies the loopback URL
+and notebook ID for marimo's pair prompt. The token stays out of that
+prompt and the endpoint's representation.
 
 `transport.py` reads marimo's catalog and notebook streams. A cursor lets
 the follower resume after the last event. A reset clears it until the next
 `ready`. The follower retries broken connections with increasing delays
 up to 30 seconds. A notebook 404 invalidates the endpoint and its version
-sequence. The follower drops the endpoint before reporting the restart
+sequence. The follower clears the binding before reporting the restart
 so a concurrent read cannot start on the old endpoint.
 
 `Replica` in `stream.py` builds the same document for streaming and
@@ -84,6 +86,21 @@ first within each supplied cell. The same cells and `revision()` must
 produce the same items. Change the revision whenever a result might
 change. An unavailable source returns no items and a null revision.
 Keep reads free of mutations. See [Git evidence](context-and-evidence.md#intent-sources).
+
+## `AgentMessenger`
+
+`observe(callback)` reports agents in connection order once known and
+on each change. It returns an unsubscribe function. `AgentsUnavailable`
+disables messaging independently of notebook following. Address an agent
+by ID since names can repeat.
+
+`send(message, to=agent_id)` returns a message ID. An encoded JSON object
+over 65,536 bytes raises `ValueError`. Other exceptions signal a failed
+send. The call can block for tens of seconds. The kernel root starts a
+marimo thread with the mounting context so the [outbox](agent-integration.md#delivery)
+can send outside the runtime lock and off the notebook thread.
+`test_agents_host.py` uses a real editor and `test_outbox.py` scripts
+disconnections and refusals.
 
 ## `Clock` and `Analyst`
 

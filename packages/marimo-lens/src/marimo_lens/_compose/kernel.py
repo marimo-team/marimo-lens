@@ -18,14 +18,16 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from typing import Any, Self
 
+from .._adapters.anywidget.agents import agent_payload
 from .._adapters.anywidget.capture import OutputCaptureSlot
 from .._adapters.anywidget.widget import DISPLAY_SCHEMA, LensWidget, TrailWatch
 from .._adapters.files.journal import FileJournal
 from .._adapters.git.history import GitHistory
 from .._adapters.identity.person import analyst
 from .._adapters.ids import random_ids
-from .._adapters.marimo_host.discovery import find_host, local_host
-from .._adapters.marimo_host.stream import Follower, Unfollowed
+from .._adapters.marimo_agents.messenger import MarimoAgents
+from .._adapters.marimo_host.discovery import find_host, local_host, pair_prompt
+from .._adapters.marimo_host.stream import Bound, Follower, Unfollowed
 from .._adapters.marimo_host.transport import Endpoint, NoHost
 from .._adapters.marimo_kernel.kernel import (
     editor_kernel,
@@ -36,11 +38,13 @@ from .._adapters.marimo_kernel.kernel import (
 from .._adapters.marimo_kernel.lifecycle import keep_comms
 from .._adapters.marimo_kernel.reads import KernelReads
 from .._adapters.memory.journal import MemoryJournal
+from .._core.bounds import utcnow
 from .._core.context.calls import LIVE_READER
 from .._core.identity import named_person
 from .._core.ports import Analyst, Deliver, Journal, Lost, NotebookStream
 from .._core.record.lines import RecordActor
 from .._core.request import ANALYST
+from .._core.services.outbox import Outbox
 from .._core.services.runtime import LensRuntime
 from .._core.services.session import LensSession
 from .._core.settings import Settings
@@ -135,10 +139,15 @@ class Lens(LensWidget):
             )
             teardown.callback(_weakly(self, lambda lens: lens._output_capture.close()))
             self._bind_comm_close()
+            bound = self._message_agents(runtime.message(_outbox))
             runtime.follow(
                 lens_id,
                 lambda deliver: (
-                    open_stream(deliver, identity=f"lens-{runtime.kernel}")
+                    open_stream(
+                        deliver,
+                        identity=f"lens-{runtime.kernel}",
+                        bound=bound,
+                    )
                     if self._editor
                     else _unfollowed(deliver)
                 ),
@@ -198,6 +207,37 @@ class Lens(LensWidget):
             with self._teardown:
                 self._session.close()
 
+    def _message_agents(self, outbox: Outbox) -> Bound:
+        """Send the requests the analyst commits through the runtime's outbox.
+
+        The Lens follows the connected agents until `close()`, and the
+        outbox's thread starts in the cell that mounts the Lens, where marimo
+        can start it.
+        """
+
+        lens_ref = weakref.ref(self)
+        # The kernel thread and the outbox thread both publish. Reading the
+        # view under one lock keeps the last write the newest view.
+        publishing = threading.RLock()
+        prompt: str | None = None
+
+        def publish() -> None:
+            lens = lens_ref()
+            if lens is not None and not lens._lens_closed:
+                with publishing:
+                    lens._set_agents(agent_payload(outbox.snapshot(), prompt))
+
+        def bound(endpoint: Endpoint | None) -> None:
+            nonlocal prompt
+            with publishing:
+                prompt = _prompt(endpoint)
+                publish()
+
+        self._teardown.callback(outbox.watch(publish))
+        self._teardown.callback(outbox.observe())
+        publish()
+        return bound
+
 
 def new_runtime(settings: Settings) -> LensRuntime:
     """Start the Lens runtime of a marimo runtime, with its record.
@@ -243,6 +283,34 @@ def _weakly(lens: Lens, cleanup: Callable[[Lens], None]) -> Callable[[], None]:
     return call
 
 
+def _outbox(runtime: LensRuntime) -> Outbox:
+    """Send requests to connected agents on a thread that holds marimo's runtime context."""
+
+    def start(run: Callable[[], None]) -> None:
+        thread = marimo_thread(run)
+        thread.name = "marimo-lens-outbox"
+        thread.start()
+
+    return Outbox(
+        MarimoAgents(),
+        clock=utcnow,
+        is_open=runtime.is_open,
+        delivered=runtime.deliver,
+        introduces=runtime.holds_changes,
+        start=start,
+    )
+
+
+def _prompt(endpoint: Endpoint | None) -> str | None:
+    if endpoint is None:
+        return None
+    try:
+        return pair_prompt(endpoint)
+    except Exception:  # without a prompt the sheet offers none
+        _LOGGER.debug("Lens could not render marimo's pair prompt", exc_info=True)
+        return None
+
+
 def edit_session() -> bool:
     """A local editor can follow the notebook and persist its record."""
 
@@ -256,16 +324,19 @@ def _unfollowed(deliver: Deliver) -> NotebookStream:
     return Unfollowed()
 
 
-def open_stream(deliver: Deliver, *, identity: str) -> NotebookStream:
+def open_stream(deliver: Deliver, *, identity: str, bound: Bound) -> NotebookStream:
     """Follow this kernel's notebook, or deliver why it cannot be followed.
 
     Lens follows the saved notebook of the `marimo edit` server that runs
-    this kernel, which it finds through local discovery. `marimo run` gives
-    each app session a private notebook that local discovery does not list, and
-    Pyodide and plain Python run no host, so Lens follows nothing there.
+    this kernel, which it finds through local discovery, and tells `bound`
+    the endpoint it follows. `marimo run` gives each app session a private
+    notebook that local discovery does not list, and Pyodide and plain Python
+    run no host, so Lens follows nothing there.
     """
 
-    return Follower(_locate, deliver, identity=identity, start=marimo_thread)
+    return Follower(
+        _locate, deliver, identity=identity, bound=bound, start=marimo_thread
+    )
 
 
 def _locate() -> Endpoint:

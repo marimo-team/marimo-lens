@@ -56,7 +56,7 @@ Use the Node and pnpm versions declared in `package.json`.
   protocol, and the docs consume brand. Keep
   cross-package TypeScript imports package-qualified.
 - marimo access in Python stays in `_adapters/marimo_host/`,
-  and `_adapters/marimo_kernel/`. The widget's `NotebookDomAdapter` delegates host
+  `_adapters/marimo_kernel/`, and `_adapters/marimo_agents/`. The widget's `NotebookDomAdapter` delegates host
   DOM queries to `marimoSurface` or `pageSurface` in
   `packages/widget/src/notebook/`. Host protocol access for Playwright lives
   in `apps/e2e/host/`.
@@ -174,7 +174,7 @@ Unqualified Python paths in this table live in
   standalone text. Cell-output capture is a one-use agent transfer.
 - Selection mutations are revision checked. A label or an ID passed to
   `resolve()` stands for the request as its brief was last read. Python and
-  TypeScript transport schemas remain aligned at protocol version 34.
+  TypeScript transport schemas remain aligned at protocol version 35.
 - A call takes a request by the `Request`, its label, or its ID. In an argument
   that also takes a cell, a string is a cell ID. `history()` also takes the
   label or ID of a request, which a cell of that ID wins over.

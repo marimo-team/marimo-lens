@@ -17,7 +17,8 @@ in the runtime ledger.
 3. Python catches up with the notebook before opening the request.
    It validates the candidate state, assigns a label and settles earlier
    edits. The session commits the new state, synchronizes the ledger and
-   publishes `_state`. Saving the note records the request.
+   publishes `_state`. Saving the note records the request and queues
+   [delivery](agent-integration.md#delivery).
 4. The runtime gives the request an `opening` and a baseline. Subsequent
    edits to the same selection keep both. Runtime labels advance across
    Lens instances and start beyond the labels the record already holds.
@@ -77,7 +78,7 @@ Check the asking document and match the recorded cells to the current
 notebook. Restore the ID, label, note, anchor, part identities and
 description. Capture a fresh image against the new document. A new
 opening has its own timestamp and baseline. A previous reply can supply
-`previousResolution`. An agent that kept the old opening cannot
+`previousResolution`. A late agent message for the old opening cannot
 resolve the new one.
 
 ## Admission

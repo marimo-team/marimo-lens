@@ -3,6 +3,50 @@
 Reconnect in each [kernel call](setup.md#run-lens-through-marimo-pair).
 Substitute the notebook's cell IDs, request labels and your name in the examples.
 
+## Requests Lens sends
+
+A connected agent can receive a batch of up to eight requests in
+`marimo edit`. A message for S1 has this shape.
+
+```json
+{
+  "kind": "marimo-lens.request",
+  "requests": [
+    {
+      "id": "selection-1",
+      "label": "S1",
+      "opening": "e-4f1c9a2b7d3e6f80",
+      "note": "Why is Central so low?",
+      "cells": [{ "id": "Hbol", "name": "net_chart" }]
+    }
+  ],
+  "rule": "Rule for acting: ...",
+  "fetch": [
+    "import marimo_lens",
+    "lens = marimo_lens.connect()",
+    "print(lens.brief('e-4f1c9a2b7d3e6f80'))"
+  ],
+  "dataflow": "print(lens.dataflow('e-4f1c9a2b7d3e6f80'))",
+  "resolve": "lens.resolve('e-4f1c9a2b7d3e6f80', summary=..., author='Claude Code')"
+}
+```
+
+The requests are open already. Run `fetch` to read their briefs. For
+the full note, read the request itself through `lens.requests`.
+The message quotes up to 1,000 UTF-16 units per note. Inspect the code before
+editing. Use `dataflow` to trace inputs, substituting another `opening` to
+inspect its cells. Keep each opening and the supplied resolver name when
+you reply. A reopen assigns a fresh opening so an old message cannot
+resolve it. A delivery identifies the recipient of a message. Several
+agents can still work on the same request.
+
+## Introductions
+
+When the record holds changes and no request waits, an agent that connects
+gets a `marimo-lens.introduction` message once. It needs no reply. Run its
+`start` line with the chat request you act on. If you have already edited, run
+it now, put back what an edit undid, and ask.
+
 ## Capture a current cell image
 
 Use `lens.cell_image()` when you need the analyst's browser, a ruler to

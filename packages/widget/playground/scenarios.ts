@@ -6,7 +6,7 @@ import type {
   SelectionTarget,
 } from "@marimo-lens/protocol";
 
-import { RequestsSchema, WIDGET_TRANSPORT_VERSION } from "@marimo-lens/protocol";
+import { NO_AGENTS, RequestsSchema, WIDGET_TRANSPORT_VERSION } from "@marimo-lens/protocol";
 import { parse } from "valibot";
 
 import { documentIdentity } from "@/notebook/document-identity";
@@ -148,6 +148,14 @@ function empty(): LensFields {
     requests: [],
     record: { keeps: "notebook", path: "__marimo__/lens/sales.py.jsonl" },
     cellNames: CELL_NAMES,
+    agents: {
+      messaging: true,
+      agents: [{ id: "p1-claude", name: "Claude Code" }],
+      recipient: "p1-claude",
+      chosen: null,
+      pair: null,
+      deliveries: {},
+    },
   };
 }
 
@@ -404,6 +412,37 @@ function volume(): LensFields {
   };
 }
 
+/**
+ * The gallery with two agents connected and no pick: S20 went to Claude Code,
+ * S21 could not be sent, and the sheet asks which agent receives requests.
+ */
+function agents(): LensFields {
+  const sent = new Date(Date.now() - 2 * 60_000).toISOString();
+  const failed = new Date(Date.now() - 60_000).toISOString();
+  return {
+    ...gallery(),
+    agents: {
+      messaging: true,
+      agents: [
+        { id: "p1-claude", name: "Claude Code" },
+        { id: "p1-codex", name: "Codex" },
+      ],
+      recipient: null,
+      chosen: null,
+      pair: null,
+      deliveries: {
+        s20: { state: "sent", agent: "Claude Code", at: sent },
+        s21: {
+          state: "failed",
+          agent: "Claude Code",
+          at: failed,
+          error: "Emit failed: HTTP 503 Service Unavailable",
+        },
+      },
+    },
+  };
+}
+
 /** Show an agent at work on the open selection `id`, as reading its brief does. */
 function work(lens: PageLens, id: string, working: boolean): void {
   const { revision, selections } = lens.fields.state;
@@ -484,6 +523,50 @@ function noteConflictSteps(): Scenario["steps"] {
   ];
 }
 
+/** The gallery with one agent connected, which receives every committed request. */
+function oneAgent(): LensFields {
+  const sent = new Date(Date.now() - 60_000).toISOString();
+  return {
+    ...gallery(),
+    agents: {
+      messaging: true,
+      agents: [{ id: "p1-claude", name: "Claude Code" }],
+      recipient: "p1-claude",
+      chosen: null,
+      pair: null,
+      deliveries: {
+        s20: { state: "sent", agent: "Claude Code", at: sent },
+        s21: { state: "sent", agent: "Claude Code", at: sent },
+      },
+    },
+  };
+}
+
+/** The gallery with messaging and no agent connected, with marimo's pair prompt to copy. */
+function noAgent(): LensFields {
+  return {
+    ...gallery(),
+    agents: {
+      ...NO_AGENTS,
+      messaging: true,
+      pair: [
+        "Pair with me on this running marimo notebook.",
+        "",
+        "URL: http://127.0.0.1:2718",
+        "Notebook: nb-sales (use --notebook for execution)",
+        "",
+        "Run `uvx marimo@latest pair --help` first.",
+        "Use `uvx marimo@latest` for all marimo commands.",
+      ].join("\n"),
+    },
+  };
+}
+
+/** The gallery where Lens cannot message agents, as in `marimo run` or Pyodide. */
+function messagingOff(): LensFields {
+  return { ...gallery(), agents: NO_AGENTS };
+}
+
 /**
  * Resolve the oldest open selection, placing its receipt as Python does: below
  * the DOM target a DOM request was made on, even when notebook cells feed that
@@ -557,6 +640,7 @@ function reportReply(
 function report(): LensFields {
   return {
     ...empty(),
+    agents: NO_AGENTS,
     selector: "figure, p",
     requests: [
       read({
@@ -648,6 +732,10 @@ function related(): LensFields {
 export const SCENARIOS = {
   gallery: { title: "Every row: marks and requests", fields: gallery, steps: [] },
   states: { title: "Every state of a request", fields: requestStates, steps: [] },
+  "no-agent": { title: "No agent connected: copy the agent prompt", fields: noAgent, steps: [] },
+  "one-agent": { title: "One agent connected", fields: oneAgent, steps: [] },
+  agents: { title: "Two agents: pick who receives requests", fields: agents, steps: [] },
+  "messaging-off": { title: "No agent messaging", fields: messagingOff, steps: [] },
   "agent-interplay": { title: "Agent interplay", fields: empty, steps: interplaySteps() },
   "note-conflict": {
     title: "Another view changes the note you are writing",
@@ -656,7 +744,7 @@ export const SCENARIOS = {
   },
   working: {
     title: "An agent works on a request, and the record stays in this session",
-    fields: () => ({ ...gallery(), record: { keeps: "session" } }),
+    fields: () => ({ ...oneAgent(), record: { keeps: "session" } }),
     steps: [
       { label: "Claude reads the brief of S20", apply: (lens) => work(lens, "s20", true) },
       { label: "Claude stops", apply: (lens) => work(lens, "s20", false) },
@@ -685,7 +773,7 @@ export const SCENARIOS = {
   empty: { title: "Empty", fields: empty, steps: [] },
   studio: {
     title: "Studio view",
-    fields: empty,
+    fields: () => ({ ...empty(), agents: NO_AGENTS }),
     steps: [{ label: "Resolve result", apply: resolveResult }],
   },
   report: {

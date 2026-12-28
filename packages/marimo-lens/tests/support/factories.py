@@ -235,7 +235,7 @@ def record_lines(
     """
 
     folder = notebook.parent / "__marimo__" / "lens"
-    name = "activity" if kind == "edit" else None
+    name = "activity" if kind in {"edit", "delivery"} else None
     path = folder / (
         f"{notebook.name}.jsonl" if name is None else f"{notebook.name}.{name}.jsonl"
     )

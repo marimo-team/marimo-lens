@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { NO_AGENTS } from "@marimo-lens/protocol";
+
 import type { LensActions, LensState } from "@/context/lens-context";
 
 import { LensContext } from "@/context/lens-context";
@@ -21,6 +23,7 @@ export function lensState(overrides: Partial<LensState> = {}): LensState {
     waiting: false,
     sheetTab: "now",
     cellNames: {},
+    agents: NO_AGENTS,
     ...overrides,
     targets: overrides.targets ?? {
       selections: overrides.selections ?? [],
@@ -45,6 +48,7 @@ export function lensActions(overrides: Partial<LensActions> = {}): LensActions {
     answer: ignore,
     stopRecord: ignore,
     reopen: ignore,
+    chooseAgent: ignore,
     loadImage: () => new Promise(() => {}),
     loadRelated: () => new Promise(() => {}),
     ...overrides,

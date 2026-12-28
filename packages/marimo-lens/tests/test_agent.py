@@ -390,3 +390,21 @@ def test_connected_lens_drives_brief_reveal_capture_and_resolution(
     assert reply["opening"] == started["activityId"]
     assert (reply["state"], reply["summary"]) == ("replied", "Grouped by region.")
     lens.close()
+
+
+def test_browser_state_cannot_replace_the_lens_agent_routing() -> None:
+    lens = BrowserLens()
+    canonical = lens.get_state("_agents")["_agents"]
+    lens.set_state(
+        {
+            "_agents": {
+                "messaging": True,
+                "agents": [{"id": "browser-agent", "name": "Browser agent"}],
+                "recipient": "browser-agent",
+                "chosen": "browser-agent",
+                "deliveries": {},
+                "pair": None,
+            }
+        }
+    )
+    assert lens.get_state("_agents")["_agents"] == canonical

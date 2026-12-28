@@ -180,6 +180,7 @@
         ],
         "concurrent": [],
         "image": null,
+        "deliveries": [],
         "undoes": [],
         "relation": "same-part"
       }

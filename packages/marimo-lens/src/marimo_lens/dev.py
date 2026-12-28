@@ -4,6 +4,7 @@
 $ python -m marimo_lens.dev list
 $ python -m marimo_lens.dev scenario agent-interplay
 $ python -m marimo_lens.dev scenario git-brief --brief
+$ python -m marimo_lens.dev scenario agent-messaging
 $ python -m marimo_lens.dev scenario agent-interplay --traits traits.json
 ```
 
@@ -25,8 +26,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 from ._adapters.git.history import GitHistory
+from ._adapters.memory.agents import ScriptedAgents
 from ._compose.headless import HeadlessLens, headless, ticking_clock
-from ._core.ports import Cause
+from ._core.ports import Agent, Cause
 from ._core.record.lines import Entry, serialize_line
 from ._core.request import Author
 
@@ -67,6 +69,25 @@ def attribution(_folder: pathlib.Path) -> HeadlessLens:
     lens.notebook.edit("net", "net = sum(sales) - 30", cause=Cause(run="run-1"))
     lens.notebook.run()
     lens.resolve(lens.requests[request.id], summary="Subtracted 30.", author=CLAUDE)
+    return lens
+
+
+def agent_messaging(_folder: pathlib.Path) -> HeadlessLens:
+    """Two requests wait for an agent, Claude connects and gets both, then Codex joins."""
+
+    agents = ScriptedAgents()
+    lens = headless(SALES, agents=agents)
+    lens.select("chart", "Why is the bar so short?")
+    lens.select("net", "Do refunds count against net?")
+    agents.connect(Agent("claude", "Claude Code"))
+    agents.connect(Agent("codex", "Codex"))
+    lens.choose_agent("codex")
+    lens.select("load", "Are the sales in euros?")
+    for agent, messages in agents.inbox.items():
+        for message in messages:
+            sys.stderr.write(
+                f"--- message to {agent}\n{json.dumps(message, indent=2)}\n"
+            )
     return lens
 
 
@@ -117,6 +138,7 @@ def _git(folder: pathlib.Path, *arguments: str, author: str = "Ana Smith") -> No
 
 SCENARIOS: dict[str, Callable[[pathlib.Path], HeadlessLens]] = {
     "agent-interplay": agent_interplay,
+    "agent-messaging": agent_messaging,
     "attribution": attribution,
     "git-brief": git_brief,
 }

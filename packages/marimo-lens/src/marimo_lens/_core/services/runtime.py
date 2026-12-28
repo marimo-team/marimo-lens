@@ -36,6 +36,7 @@ from typing import Any
 
 from ..bounds import utcnow
 from ..identity import FILE
+from ..identity import agent as agent_actor
 from ..notebook.document import (
     CellChange,
     Document,
@@ -59,10 +60,11 @@ from ..ports import (
     RunCompleted,
 )
 from ..record.build import OpenRequest, build_closed, build_opened
-from ..record.lines import RecordActor, Written
+from ..record.lines import DELIVERY_SCHEMA, DeliveryLine, RecordActor, Written, event_id
 from ..record.read import interrupted
 from ..record.requests import RequestLedger
 from .continuity import Continuity, Observation
+from .outbox import Delivery, Outbox, Outgoing
 from .store import LABEL, RecordStore, Uncovered
 
 _LOGGER = logging.getLogger(__name__)
@@ -108,6 +110,7 @@ class LensRuntime:
         "ids",
         "kernel",
         "lock",
+        "outbox",
         "requests",
         "store",
     )
@@ -132,6 +135,9 @@ class LensRuntime:
         self._following: set[str] = set()
         self._watchers: list[Callable[[], None]] = []
         self._next_label = 1
+        # The requests the analyst commits, on their way to an agent. The
+        # first Lens of a runtime that can message agents opens it.
+        self.outbox: Outbox | None = None
 
     @contextlib.contextmanager
     def locked(self) -> Generator[None]:
@@ -211,6 +217,55 @@ class LensRuntime:
             # them as interrupted. Closing the Lens after this closes none.
             self._abandon(self.requests.open(), closing=False)
             self.requests = RequestLedger(ids=self.ids)
+            outbox, self.outbox = self.outbox, None
+        if outbox is not None:
+            outbox.stop()
+
+    def message(self, open_outbox: Callable[[LensRuntime], Outbox]) -> Outbox:
+        """Return this runtime's outbox, opening it with `open_outbox` the first time."""
+
+        with self.lock:
+            if self.outbox is None:
+                self.outbox = open_outbox(self)
+            return self.outbox
+
+    def is_open(self, request_id: str) -> bool:
+        """Whether `request_id` is an open request now."""
+
+        with self.lock:
+            return self.requests.get(request_id) is not None
+
+    def deliver(self, carried: tuple[Outgoing, ...], delivery: Delivery) -> None:
+        """Record one send to an agent, one line per opening it carried."""
+
+        agent = delivery.agent
+        if agent is None or delivery.at is None or delivery.state == "waiting":
+            return
+        recipient = agent_actor(agent.name, agent_id=agent.id)
+        lines = tuple(
+            DeliveryLine.model_validate(
+                {
+                    "schema": DELIVERY_SCHEMA,
+                    "id": event_id(self.ids),
+                    "request": request.id,
+                    "opening": request.opening,
+                    "agent": recipient,
+                    "outcome": delivery.state,
+                    "messageId": delivery.message_id,
+                    "error": delivery.error,
+                    "at": delivery.at,
+                }
+            )
+            for request in carried
+        )
+        with self.locked():
+            self._pending.append(Written(lines))
+
+    def holds_changes(self) -> bool:
+        """Whether the record holds a change that an edit could undo."""
+
+        with self.locked():
+            return bool(self.store.held(self.store.journal.read()))
 
     def watch(self, watcher: Callable[[], None]) -> Callable[[], None]:
         """Call `watcher` when the record or the followed document settles."""

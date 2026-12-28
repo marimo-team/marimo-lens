@@ -28,6 +28,15 @@ export const noticeStyles = create({
   },
   // The words and what they offer wrap as one on a narrow screen, and the
   // close button keeps its corner.
+  body: {
+    display: "flex",
+    minWidth: 0,
+    flex: "1 1 0",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: 8,
+    rowGap: 4,
+  },
   icon: {
     flexShrink: 0,
     color: colors.mutedForeground,
@@ -37,7 +46,6 @@ export const noticeStyles = create({
   },
   text: {
     minWidth: 0,
-    flex: "1 1 0",
     overflowWrap: "anywhere",
   },
 });

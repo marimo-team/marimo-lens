@@ -7,6 +7,7 @@ import { HttpClient, HttpClientRequest } from "effect/http";
 import type { Cell, DocumentRecord, EventData } from "./protocol";
 
 import {
+  AgentMessage,
   Deadline,
   EditRequest,
   EditResponse,
@@ -24,6 +25,8 @@ import {
 } from "./protocol";
 
 type Endpoint = { url: string; token: string };
+type Attachment = { id: string; name: string };
+const AGENT_MESSAGE = "marimo.agents.message.v1";
 
 function emptyReplica() {
   return {
@@ -37,10 +40,16 @@ function emptyReplica() {
     runs: new Map<string, typeof Run.Type>(),
     executions: new Map<string, EventData<"execution">["execution"]>(),
     console: new Map<string, EventData<"console">["console"]>(),
+    custom: [] as ReadonlyArray<EventData<"custom">["custom"]>,
   };
 }
 
 type Replica = ReturnType<typeof emptyReplica>;
+
+// Custom deliveries survive a reset because a fresh snapshot cannot replay them.
+function reset(replica: Replica): Replica {
+  return { ...emptyReplica(), custom: replica.custom };
+}
 
 function replace<A extends { id: string }>(records: ReadonlyMap<string, A>, record: A) {
   return new Map(records).set(record.id, record);
@@ -54,7 +63,7 @@ function remove<A>(records: ReadonlyMap<string, A>, id: string) {
 
 function takeEvent(replica: Replica, event: Event | null, cursor?: string): Replica {
   if (event?.kind === "reset") {
-    return emptyReplica();
+    return reset(replica);
   }
   const next = { ...replica, cursor: cursor ?? replica.cursor };
   if (!event) {
@@ -107,6 +116,11 @@ function takeEvent(replica: Replica, event: Event | null, cursor?: string): Repl
       break;
     case "console.removed":
       next.console = remove(next.console, event.data.id);
+      break;
+    case "custom":
+      if (event.data.custom.type === AGENT_MESSAGE) {
+        next.custom = [...next.custom, event.data.custom];
+      }
       break;
     default:
       break;
@@ -227,14 +241,29 @@ const makeHost = Effect.gen(function* () {
     return { projects, notebooks: notebooks.values() };
   });
 
-  const open = Effect.fn("Host.open")(function* (endpoint: Endpoint, path: string) {
+  const open = Effect.fn("Host.open")(function* (
+    endpoint: Endpoint,
+    path: string,
+    attachment?: Attachment,
+  ) {
     const replicas = yield* SubscriptionRef.make(emptyReplica());
+    const headers: Record<string, string> = attachment
+      ? {
+          "Marimo-Attachment-Kind": "agent",
+          "Marimo-Attachment-Identity": attachment.id,
+          "Marimo-Attachment-Name": attachment.name,
+        }
+      : {};
     const poll = Effect.gen(function* () {
       const cursor = (yield* SubscriptionRef.get(replicas)).cursor;
       if (!cursor) {
-        yield* SubscriptionRef.set(replicas, emptyReplica());
+        yield* SubscriptionRef.update(replicas, reset);
       }
-      yield* events(endpoint, path, cursor ? { "Last-Event-ID": cursor } : {}).pipe(
+      yield* events(
+        endpoint,
+        path,
+        cursor ? { ...headers, "Last-Event-ID": cursor } : headers,
+      ).pipe(
         Stream.runForEach((frame) =>
           decodeEvent(frame).pipe(
             Effect.flatMap((event) =>
@@ -474,8 +503,31 @@ const makeHost = Effect.gen(function* () {
       return runtime;
     });
 
+    const agent = Effect.fn("Host.agent")(function* (name: string) {
+      const id = crypto.randomUUID();
+      const agentReplicas = yield* open(endpoint, `${path}/events?kinds=custom`, { id, name });
+      yield* wait(agentReplicas, `Waiting for agent ${name}`, (state) =>
+        state.ready ? state : undefined,
+      );
+      const messages = Effect.fn("Host.agent.messages")(function* () {
+        const state = yield* SubscriptionRef.get(agentReplicas);
+        if (state.failure) {
+          return yield* state.failure;
+        }
+        const collected = [];
+        for (const custom of state.custom) {
+          const message = yield* Schema.decodeUnknownEffect(AgentMessage)(custom.data);
+          if (message.to === id || message.to === null) {
+            collected.push(message.message);
+          }
+        }
+        return collected;
+      });
+      return { id, messages };
+    });
+
     yield* ready();
-    return { edit, run, execute, restart, replica: ready };
+    return { edit, run, execute, restart, replica: ready, agent };
   });
 
   return { catalog, notebook };

@@ -1,5 +1,6 @@
 import type { AnyModel, RenderProps } from "@anywidget/types";
 import type {
+  Agents,
   CellNames,
   LensRequest,
   LensState,
@@ -8,6 +9,7 @@ import type {
 } from "@marimo-lens/protocol";
 
 import { createRender } from "@anywidget/react";
+import { NO_AGENTS } from "@marimo-lens/protocol";
 import { act } from "react";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
@@ -127,6 +129,7 @@ const lensState: LensState = {
 
 // Partial records stand in for trait values that fail their contract.
 type TraitValue =
+  | Agents
   | LensState
   | Array<LensRequest>
   | RecordKeeping
@@ -144,6 +147,7 @@ function fakeModel() {
     ["_requests", []],
     ["_record", { keeps: "notebook", path: "__marimo__/lens/sales.py.jsonl" }],
     ["_cell_names", {}],
+    ["_agents", NO_AGENTS],
     ["_css", ".marimo_lens { color: blue; }"],
     ["_selector", "[data-feedback-target]" satisfies TargetSelector],
   ]);

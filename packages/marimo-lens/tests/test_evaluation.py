@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import json
+
+import marimo_lens
 import pytest
 from marimo_lens import LensError, evaluation
+from marimo_lens._adapters.memory.agents import ScriptedAgents
+from marimo_lens._core.ports import Agent
 
 from tests.support.scenarios import (
+    EXCLUDED,
     SCENARIOS,
     TRUTHS,
     Team,
     ben_leaves_2012_out,
+    fit_all_years,
 )
 
 
@@ -77,11 +84,42 @@ def test_resolving_the_plain_edit_asks_first_only_over_a_recorded_request(
         resolve()
 
 
-def test_two_requests_at_once_each_answer_for_all_the_changes_made_meanwhile() -> None:
+def test_the_delivered_message_points_and_its_calls_read_the_graph(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    agents = ScriptedAgents(Agent("claude-a", "Claude Code"))
+    scenario = fit_all_years(agents)
+    # The agent connected before Ana pointed, so the introduction came first.
+    [introduction, message] = agents.inbox["claude-a"]
+    assert introduction["kind"] == "marimo-lens.introduction"
+    monkeypatch.setattr(marimo_lens, "connect", lambda: scenario.lens)
+
+    kernel: dict[str, object] = {}
+    for call in message["fetch"]:
+        exec(call, kernel)  # noqa: S102 - the calls the agent runs in the notebook's kernel
+    fetched = capsys.readouterr().out
+    exec(message["dataflow"], kernel)  # noqa: S102
+    flow = capsys.readouterr().out
+
+    assert EXCLUDED not in json.dumps(message)
+    assert [request["cells"] for request in message["requests"]] == [
+        [{"id": "chart", "name": "chart"}]
+    ]
+    assert fetched == scenario.lens.brief(scenario.request) + "\n"
+    assert '"Leave 2012 out of the fit. It is an outlier."' in fetched
+    assert "`fit_years`" in flow
+
+
+def test_two_agents_at_once_each_answer_for_all_the_changes_made_meanwhile() -> None:
+    agents = ScriptedAgents(
+        Agent("claude-a", "Claude Code"), Agent("claude-b", "Claude Code")
+    )
     team = Team()
     ben_leaves_2012_out(team)
-    ana = team.kernel("Ana")
+    ana = team.kernel("Ana", agents)
+    ana.choose_agent("claude-a")
     chart = ana.select("chart", "Say on the chart that 2012 is left out.")
+    ana.choose_agent("claude-b")
     table = ana.select("table", "Show one decimal.")
 
     ana.brief(chart)
@@ -93,6 +131,9 @@ def test_two_requests_at_once_each_answer_for_all_the_changes_made_meanwhile() -
 
     rows = {row["id"]: row for row in ana.history() if row["channel"] == "selection"}
     assert [
-        [change["cellId"] for change in rows[request.id]["changes"]]
+        (
+            [change["cellId"] for change in rows[request.id]["changes"]],
+            [sent["agentId"] for sent in rows[request.id]["deliveries"]],
+        )
         for request in (chart, table)
-    ] == [["chart", "table"], ["chart", "table"]]
+    ] == [(["chart", "table"], ["claude-a"]), (["chart", "table"], ["claude-b"])]

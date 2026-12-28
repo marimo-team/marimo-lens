@@ -319,6 +319,10 @@ class Replica:
                 self._cells[cell_id] = cell
 
 
+Bound = Callable[[Endpoint | None], None]
+"""Called with the endpoint a follower confirmed serves the notebook, or None once none does."""
+
+
 class Follower:
     """Follow one notebook's stream on a thread until `stop()`.
 
@@ -341,7 +345,9 @@ class Follower:
     catalog, so it keeps counting across these. A host that no longer serves
     the notebook at the endpoint, after a restart or a removal, ends that
     count: the follower forgets the endpoint, and its `Lost` says the
-    versions restart.
+    versions restart. `bound` learns the endpoint at each `ready`, and
+    None once the host no longer serves the notebook there or `stop()`
+    runs, so a pair prompt names only a notebook Lens follows.
     """
 
     def __init__(
@@ -350,11 +356,14 @@ class Follower:
         deliver: Deliver,
         *,
         identity: str,
+        bound: Bound,
         start: Callable[[Callable[[], None]], threading.Thread] | None = None,
     ) -> None:
         self._locate = locate
         self._deliver = deliver
         self._identity = identity
+        self._bound = bound
+        self._binding = threading.Lock()
         self._stopped = threading.Event()
         self._stream: Frames | None = None
         self._lock = threading.Lock()
@@ -375,6 +384,8 @@ class Follower:
             stream.close()
         if self._thread is not threading.current_thread():
             self._thread.join(timeout=2)
+        with self._binding:
+            self._bound(None)
 
     def read_now(self) -> Document | None:
         """Read the host's document now, on the calling thread.
@@ -430,6 +441,12 @@ class Follower:
         self._endpoint = None
         self._cursor = None
         self._replica.clear()
+        self._bind(None)
+
+    def _bind(self, endpoint: Endpoint | None) -> None:
+        with self._binding:
+            if not self._stopped.is_set():
+                self._bound(endpoint)
 
     def _follow(self, endpoint: Endpoint) -> None:
         """Follow one connection until it ends."""
@@ -460,6 +477,7 @@ class Follower:
                     self._cursor = frame.cursor
                     if frame.name == "ready":
                         self._failures = 0
+                        self._bind(endpoint)
                     if taken is not None:
                         self._publish(taken)
             finally:

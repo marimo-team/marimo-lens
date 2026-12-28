@@ -139,6 +139,11 @@ export class LensProtocolClient implements LensProtocol {
     });
   }
 
+  /** Send committed requests to `agentId` from now on, or let Lens pick with null. */
+  chooseAgent(agentId: string | null): Promise<LensResponse> {
+    return this.#mutate("agent.choose", { agentId });
+  }
+
   activateSelection(selectionId: string, expectedRevision: number): Promise<LensResponse> {
     return this.#mutate("selection.activate", { selectionId, expectedRevision });
   }

@@ -436,6 +436,14 @@ def test_parse_command_rejects_each_invalid_message(
     assert raised.value.code == code
 
 
+@pytest.mark.parametrize("agent_id", [" ", "👩" * 129])
+def test_agent_choice_requires_a_nonblank_id_within_256_utf16_units(
+    agent_id: str,
+) -> None:
+    with pytest.raises(ProtocolError):
+        parse_command(_command("agent.choose", {"agentId": agent_id}), [])
+
+
 def test_command_ignores_unrelated_envelopes() -> None:
     assert parse_command({"type": "host.status"}, []) is None
 

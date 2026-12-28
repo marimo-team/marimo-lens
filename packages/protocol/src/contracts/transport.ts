@@ -23,7 +23,7 @@ import {
 
 import { hasTextContent } from "../bounded-text";
 
-export const WIDGET_TRANSPORT_VERSION = 34;
+export const WIDGET_TRANSPORT_VERSION = 35;
 
 export type TransportPrimitive = boolean | null | number | string | undefined;
 export type TransportRecord = { readonly [key: string]: TransportValue };
@@ -53,6 +53,9 @@ export const NonEmptyStringSchema = pipe(
 export const BoundedIdentifierSchema = pipe(NonEmptyStringSchema, maxLength(128));
 
 export const RequestIdSchema = pipe(NonEmptyStringSchema, maxLength(256));
+
+/** An agent connected to the notebook, by the ID its host addresses it with. */
+export const AgentIdSchema = pipe(NonEmptyStringSchema, maxLength(256));
 
 export const TimestampSchema = pipe(
   UnicodeStringSchema,

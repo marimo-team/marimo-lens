@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from marimo_lens._adapters.marimo_host.stream import Bound
 from marimo_lens._core.bounds import utcnow
 from marimo_lens._core.notebook.document import Document, DocumentCell
 from marimo_lens._core.notebook.snapshot import cell_name
@@ -258,7 +259,7 @@ class FakeNotebook:
                 else DocumentChanged(document, UNKNOWN_CAUSE, utcnow())
             )
 
-    def _open(self, deliver: Deliver, *, identity: str) -> NotebookStream:
+    def _open(self, deliver: Deliver, *, identity: str, bound: Bound) -> NotebookStream:
         notebook = self
 
         class Stream:

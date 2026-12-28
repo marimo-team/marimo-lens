@@ -2,7 +2,7 @@
 
 Python and browser views exchange validated messages over the
 [AnyWidget](https://anywidget.dev/) custom-message channel. Both ends
-require **version 34**. Change the [TypeScript contracts](../packages/protocol/src/contracts/)
+require **version 35**. Change the [TypeScript contracts](../packages/protocol/src/contracts/)
 and [Python adapter](../packages/marimo-lens/src/marimo_lens/_adapters/anywidget/)
 together.
 
@@ -26,7 +26,7 @@ example, marking the reply to a particular opening read sends this command.
 ```json
 {
   "protocol": "marimo-lens.command",
-  "version": 34,
+  "version": 35,
   "type": "request.read",
   "requestId": "command-1",
   "payload": { "opening": "e-4f1c9a2b7d3e6f80" }
@@ -108,6 +108,10 @@ marimo's open message. Views of one Lens share that identity until close.
 - `_selector` supplies the configured DOM selector.
 - `_cell_names` maps cell IDs to names. Null means unnamed. A missing
   entry supplies no cell information.
+- `_agents` carries messaging availability, connected agents, effective
+  recipient, analyst choice, deliveries by request and the pair prompt.
+  Deliveries can be `waiting`, `sent` or `failed`. A successful send
+  says nothing about whether an agent read the brief.
 
 ## Browser commands
 
@@ -116,13 +120,14 @@ the payloads. Every `selection.*` command carries `expectedRevision`.
 
 | Command                                  | Payload and effect                                                                                 |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `selection.put`                          | `selection`, `imageAction` and `commit`. Saving the note sets `commit: true` and records it.       |
+| `selection.put`                          | `selection`, `imageAction` and `commit`. Saving the note sets `commit: true` and queues delivery.  |
 | `selection.activate`, `selection.delete` | Make `selectionId` current or remove it.                                                           |
 | `selection.acknowledge`                  | Mark an agent mark read by `selectionId`.                                                          |
 | `selection.reopen`                       | Restore `selectionId` by opening and asking document, including for interrupted selections.        |
 | `request.read`                           | Mark the reply to `opening` read.                                                                  |
 | `standing.set`                           | Set `standing` on `requestId` and mark its reply read if `opening` still matches the latest reply. |
 | `record.stop`                            | Send `{}` to end disk writes for this kernel.                                                      |
+| `agent.choose`                           | Pick `agentId` or send null for automatic choice.                                                  |
 | `image.get`                              | Fetch a recorded PNG by `sha256`. Verify the digest in the reply.                                  |
 | `related.get`                            | Read earlier requests for an open `selectionId`.                                                   |
 

@@ -9,9 +9,11 @@ from typing import Any, cast
 import pytest
 from marimo_lens import Lens, LensError, Request, evaluation, mounted
 from marimo_lens._adapters.anywidget.protocol.messages import PROTOCOL_VERSION
+from marimo_lens._adapters.marimo_host.stream import Bound
 from marimo_lens._adapters.marimo_kernel.reads import KernelReads
 from marimo_lens._compose import kernel
 from marimo_lens._core.ports import Deliver, NotebookStream
+from marimo_lens._core.services.outbox import Outbox
 from marimo_lens._core.services.runtime import LensRuntime
 from marimo_lens._core.services.session import LensSession
 from marimo_lens._core.settings import Settings
@@ -513,11 +515,11 @@ def test_a_lens_that_cannot_follow_leaves_the_notebook_to_the_next_lens(
     follow = kernel.open_stream
     attempts: list[str] = []
 
-    def open_stream(deliver: Deliver, *, identity: str) -> NotebookStream:
+    def open_stream(deliver: Deliver, *, identity: str, bound: Bound) -> NotebookStream:
         attempts.append(identity)
         if len(attempts) == 1:
             raise RuntimeError("the follower thread did not start")
-        return follow(deliver, identity=identity)
+        return follow(deliver, identity=identity, bound=bound)
 
     monkeypatch.setattr(kernel, "open_stream", open_stream)
     built: list[Lens] = []
@@ -544,11 +546,15 @@ def _fail(*_: object) -> None:
     raise RuntimeError("cleanup failed")
 
 
+@pytest.mark.parametrize("failing", ["agents watch", "session"])
 def test_a_failing_cleanup_step_still_closes_the_lens(
-    notebook: FakeNotebook, monkeypatch: pytest.MonkeyPatch
+    notebook: FakeNotebook, monkeypatch: pytest.MonkeyPatch, failing: str
 ) -> None:
+    if failing == "agents watch":
+        monkeypatch.setattr(Outbox, "watch", lambda _self, _watcher: _fail)
     lens = BrowserLens()
-    monkeypatch.setattr(LensSession, "close", _fail)
+    if failing == "session":
+        monkeypatch.setattr(LensSession, "close", _fail)
 
     with pytest.raises(RuntimeError, match="cleanup failed"):
         lens.close()

@@ -51,7 +51,7 @@ jobs:
           uv pip show marimo
           echo "UV_NO_SYNC=1" >> "$GITHUB_ENV"
       - name: Test mounting, graph reads, streams and agent messages
-        run: uv run pytest -q packages/marimo-lens/tests/test_{mount,runtime,control_state,host,follower}.py
+        run: uv run pytest -q packages/marimo-lens/tests/test_{mount,runtime,control_state,host,agents_host,follower}.py
       - name: Test reruns, selection, capture and delivery in Chromium
         working-directory: apps/e2e
         run: |

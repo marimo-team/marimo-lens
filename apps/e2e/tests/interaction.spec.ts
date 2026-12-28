@@ -212,7 +212,7 @@ test("marimo's command palette keeps its keys while Select is on", async ({ page
   await expect(editor(page)).toBeVisible();
 });
 
-test("the dock says what to tell an agent, and what a failed action did not do", async ({
+test("the dock says where a sent request is, and what a failed action did not do", async ({
   page,
 }, testInfo) => {
   await openChart(page, testInfo);
@@ -222,9 +222,9 @@ test("the dock says what to tell an agent, and what a failed action did not do",
   await chart(page).click();
   await editor(page).getByRole("textbox").fill("Check February");
   await editor(page).getByRole("button", { name: "Done", exact: true }).click();
-  const saved = "S1 saved. Ask your agent to “address my Lens selection.”";
-  await expect(notice).toHaveText(saved);
-  await expect(spoken).toHaveText(saved);
+  await expect(notice).toContainText("S1 waits for an agent.");
+  await expect(spoken).toHaveText("S1 waits for an agent.");
+  await expect(notice.getByRole("button", { name: "Copy agent prompt" })).toBeVisible();
 
   // marimo's server is gone, so nothing the person does arrives.
   await page.route("**/api/kernel/set_model_value", (route) => route.abort());

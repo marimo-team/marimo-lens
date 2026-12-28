@@ -44,9 +44,11 @@ def named_person(name: str, *, analyst: RecordActor | None = None) -> RecordActo
     )
 
 
-def agent(name: str) -> RecordActor:
-    """An agent, by the name its author gave."""
+def agent(name: str, *, agent_id: str | None = None) -> RecordActor:
+    """An agent, by the ID marimo addresses it by when Lens knows it, else by its name."""
 
+    if agent_id is not None:
+        return RecordActor(kind="agent", source="agent", id=agent_id, name=_label(name))
     return RecordActor(
         kind="agent", source="name", id=name.strip().casefold(), name=_label(name)
     )

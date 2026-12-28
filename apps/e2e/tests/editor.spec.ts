@@ -453,6 +453,17 @@ print(row["state"], row["standing"])
   ).toBe("replied None\n");
 });
 
+test("delivers a committed request to an attached host agent", async ({ kernel, page }) => {
+  const agent = await kernel.agent("Notebook reviewer");
+  await expect(
+    page.getByRole("button", { name: "Paired with Notebook reviewer", exact: true }),
+  ).toBeVisible();
+  await selectOutput(page, "point", "S1", "Check March revenue");
+  await expect
+    .poll(agent.messages)
+    .toEqual([expect.objectContaining({ kind: "marimo-lens.request" })]);
+});
+
 test("editor selections reference a cell without output through its code", async ({
   kernel,
   page,

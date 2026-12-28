@@ -24,6 +24,7 @@ def test_a_scenario_prints_the_record_lines_it_wrote(
         "marimo-lens.standing/2",
         "marimo-lens.proposal/2",
         "marimo-lens.read/2",
+        "marimo-lens.delivery/2",
     }
 
 
@@ -49,3 +50,23 @@ def test_the_git_brief_joins_the_commits_and_the_lens_record(
     )
     assert 'Bo Chen "Net out the chargebacks" (git ' in section
     assert 'Ana Smith "Load the sales" (git ' in section
+
+
+def test_agent_messaging_sends_waiting_requests_together_to_the_first_agent(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["scenario", "agent-messaging"]) == 0
+
+    captured = capsys.readouterr()
+    deliveries = [
+        json.loads(line)
+        for line in captured.out.splitlines()
+        if '"marimo-lens.delivery/2"' in line
+    ]
+    assert [(line["agent"]["name"], line["outcome"]) for line in deliveries] == [
+        ("Claude Code", "sent"),
+        ("Claude Code", "sent"),
+        ("Codex", "sent"),
+    ]
+    assert deliveries[0]["messageId"] == deliveries[1]["messageId"]
+    assert '"kind": "marimo-lens.request"' in captured.err

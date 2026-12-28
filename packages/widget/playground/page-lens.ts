@@ -1,4 +1,5 @@
 import type {
+  Agents,
   AnsweredRequest,
   AttentionEvent,
   CellNames,
@@ -26,6 +27,7 @@ export type LensFields = {
   requests: Array<LensRequest>;
   record: RecordKeeping;
   cellNames: CellNames;
+  agents: Agents;
   /** The Lens `dom_selector`. Omitted, as Python publishes null when `mount()` sets none. */
   selector?: TargetSelector;
 };
@@ -131,18 +133,59 @@ export class PageLens implements LensProtocol {
     });
   }
 
-  /** Create the selection with its note and image, as Python does. */
+  /** Create the selection with its note and image, and send its request, as Python does. */
   createSelection(
     selection: Selection,
     expectedRevision: number,
     bytes?: Uint8Array,
   ): Promise<LensResponse> {
+    this.#send(selection.id);
     return this.putSelection(selection, bytes ? "replace" : "clear", expectedRevision, bytes);
   }
 
-  /** Save the note, as Python does. */
+  /** Save the note and send the request to the agent Lens sends to, as Python does. */
   saveNote(selection: Selection): Promise<LensResponse> {
+    this.#send(selection.id);
     return this.putSelection(selection);
+  }
+
+  /** Send every request that waits or failed to the recipient, `committed` among them, as the outbox does. */
+  #send(committed?: string): void {
+    const { agents } = this.#fields;
+    const waiting: Agents["deliveries"] =
+      committed === undefined ? {} : { [committed]: { state: "waiting" } };
+    const deliveries = { ...agents.deliveries, ...waiting };
+    const recipient = agents.agents.find((agent) => agent.id === agents.recipient);
+    const at = new Date().toISOString();
+    this.#fields = {
+      ...this.#fields,
+      agents: {
+        ...agents,
+        deliveries: recipient
+          ? Object.fromEntries(
+              Object.entries(deliveries).map(([id, delivery]) => [
+                id,
+                delivery.state === "sent"
+                  ? delivery
+                  : { state: "sent" as const, agent: recipient.name, at },
+              ]),
+            )
+          : deliveries,
+      },
+    };
+  }
+
+  chooseAgent(agentId: string | null): Promise<LensResponse> {
+    const { agents } = this.#fields;
+    const only = agents.agents.length === 1 ? (agents.agents[0]?.id ?? null) : null;
+    const picked = agents.agents.some((agent) => agent.id === agentId) ? agentId : null;
+    this.#fields = {
+      ...this.#fields,
+      agents: { ...agents, chosen: agentId, recipient: picked ?? only },
+    };
+    this.#send();
+    this.#changed();
+    return this.#respond();
   }
 
   /** A new ID for an opening of request `id`, as Python gives each opening one. */

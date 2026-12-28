@@ -70,6 +70,7 @@ _TRAIT_OWNERS = {
     "_state": "_session",
     "_requests": "_requests_state",
     "_cell_names": "_cell_names_state",
+    "_agents": "_agents_state",
     "_selector": "_dom_selector",
     "_display": "_display_state",
     "_record": "_record_state",
@@ -140,6 +141,17 @@ class LensWidget(LensWrites, anywidget.AnyWidget):
     _requests = traitlets.List().tag(sync=True)
     # Cell names used by the requests sheet.
     _cell_names = traitlets.Dict().tag(sync=True)
+    # The agents connected to the notebook and where each committed request stands.
+    _agents = traitlets.Dict(
+        default_value={
+            "messaging": False,
+            "agents": [],
+            "recipient": None,
+            "chosen": None,
+            "deliveries": {},
+            "pair": None,
+        }
+    ).tag(sync=True)
     _selector = traitlets.Unicode(default_value=None, allow_none=True).tag(sync=True)
     # What tells a host that this model is the runtime's Lens. Browser views of
     # one Lens share its `lens`, so a document can tell a second view of its
@@ -309,6 +321,10 @@ class LensWidget(LensWrites, anywidget.AnyWidget):
     def _set_record(self, record: dict[str, Any]) -> None:
         self._record_state = record
         self.set_trait("_record", record)
+
+    def _set_agents(self, agents: dict[str, Any]) -> None:
+        self._agents_state = agents
+        self.set_trait("_agents", agents)
 
     def _set_cell_names(self, names: dict[str, str | None]) -> None:
         self._cell_names_state = names

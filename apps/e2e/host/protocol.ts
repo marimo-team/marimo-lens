@@ -166,6 +166,11 @@ export class Deadline extends Schema.TaggedError<Deadline>()("Deadline", {
   message: Schema.String,
 }) {}
 
+export const AgentMessage = Schema.Struct({
+  to: Schema.NullOr(Schema.String),
+  message: Schema.Json,
+});
+
 function event<const Kind extends string, S extends Schema.Top>(kind: Kind, payload: S) {
   return Schema.Struct({
     kind: Schema.Literal(kind),
@@ -228,6 +233,12 @@ const events = {
     }),
   ),
   "console.removed": removal("console"),
+  custom: event(
+    "custom",
+    Schema.Struct({
+      custom: Schema.Struct({ type: Schema.String, data: Schema.Json }),
+    }),
+  ),
 };
 
 export const Event = Schema.Union(Object.values(events));

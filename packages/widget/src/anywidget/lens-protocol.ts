@@ -37,14 +37,16 @@ export interface LensProtocol {
     expectedRevision: number,
     bytes?: Uint8Array,
   ): Promise<LensResponse>;
-  /** Create a selection with its note and image, which commits its request. */
+  /** Create a selection with its note and image, which commits its request and sends it to an agent. */
   createSelection(
     selection: Selection,
     expectedRevision: number,
     bytes?: Uint8Array,
   ): Promise<LensResponse>;
-  /** Save a selection's note, which commits its request. */
+  /** Save a selection's note, which commits its request and sends it to an agent. */
   saveNote(selection: Selection, expectedRevision: number): Promise<LensResponse>;
+  /** Send committed requests to `agentId` from now on, or let Lens pick with null. */
+  chooseAgent(agentId: string | null): Promise<LensResponse>;
   activateSelection(selectionId: string, expectedRevision: number): Promise<LensResponse>;
   deleteSelection(selectionId: string, expectedRevision: number): Promise<LensResponse>;
   acknowledgeMark(selectionId: string, expectedRevision: number): Promise<LensResponse>;

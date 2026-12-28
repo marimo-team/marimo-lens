@@ -123,6 +123,7 @@
         ],
         "concurrent": [],
         "image": null,
+        "deliveries": [],
         "undoes": [],
         "relation": "upstream",
         "opening": "e-0000000000000001"

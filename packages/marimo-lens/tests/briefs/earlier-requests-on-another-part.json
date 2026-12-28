@@ -178,6 +178,7 @@
         ],
         "concurrent": [],
         "image": null,
+        "deliveries": [],
         "undoes": [],
         "relation": "same-part",
         "opening": "e-0000000000000001"
@@ -250,6 +251,7 @@
         ],
         "concurrent": [],
         "image": null,
+        "deliveries": [],
         "undoes": [],
         "relation": "other-part",
         "opening": "e-0000000000000002"

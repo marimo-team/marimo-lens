@@ -227,6 +227,23 @@ test(
   },
 );
 
+test(
+  "shows the connected agent and its full name inside the notebook pane",
+  { tag: "@studio-page" },
+  async ({ page }) => {
+    await page.goto("/?scenario=one-agent");
+    await openLens(page);
+    await page.getByRole("button", { name: /^Requests,/ }).hover();
+    const tooltip = page.getByRole("tooltip");
+    await expect(tooltip).toHaveText("Requests · Claude Code connected");
+    await expect(tooltip.locator('[data-marimo-lens-agent-icon="claudecode"]')).toBeVisible();
+    const pane = (await page.getByRole("main").boundingBox())!;
+    const bounds = (await tooltip.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(pane.x);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(pane.x + pane.width);
+  },
+);
+
 // report.html renders reports/sales.py inside #sales-report beside a preview of
 // reports/churn.py. The Lens picks figures and paragraphs, and the report's view
 // picks figures and region rows inside #sales-report alone.

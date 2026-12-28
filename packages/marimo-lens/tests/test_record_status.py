@@ -643,6 +643,7 @@ def test_history_rows_are_json_safe(session: Session) -> None:
         "changes",
         "concurrent",
         "image",
+        "deliveries",
         "undoes",
     }
 

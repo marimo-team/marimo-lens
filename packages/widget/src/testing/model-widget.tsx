@@ -1,5 +1,6 @@
 import type { AnyModel } from "@anywidget/types";
 import type {
+  Agents,
   CellNames,
   ClientCommand,
   LensRequest,
@@ -8,6 +9,7 @@ import type {
   TransportValue,
 } from "@marimo-lens/protocol";
 
+import { NO_AGENTS } from "@marimo-lens/protocol";
 import { act } from "react";
 
 import type { LensWidgetModel } from "@/anywidget/transport";
@@ -19,6 +21,7 @@ const unavailable = () => Promise.reject(new Error("No nested widgets in this no
 
 /** The traits besides the selection state that a test sets. */
 type Traits = {
+  _agents: Agents;
   _cell_names: CellNames;
   _requests: Array<LensRequest>;
   _record: RecordKeeping;
@@ -51,6 +54,7 @@ export function modelWidget(initial: Partial<Traits> = {}) {
     ["_requests", []],
     ["_record", { keeps: "session" }],
     ["_cell_names", {}],
+    ["_agents", NO_AGENTS],
     ...Object.entries(initial),
   ]);
   const commands: Array<ClientCommand> = [];

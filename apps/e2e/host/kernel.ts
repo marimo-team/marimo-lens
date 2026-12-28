@@ -150,6 +150,10 @@ except _lens_api.LensError as _caught:
       edit: (changes: Parameters<typeof notebook.edit>[0]) => run(notebook.edit(changes)),
       run: (ids?: ReadonlyArray<string>) => run(notebook.run(ids)),
       restart: () => run(notebook.restart()),
+      agent: async (name: string) => {
+        const agent = await run(notebook.agent(name));
+        return { id: agent.id, messages: () => run(agent.messages()) };
+      },
       close,
     };
   } catch (error) {

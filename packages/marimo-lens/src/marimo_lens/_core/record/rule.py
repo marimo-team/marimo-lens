@@ -1,11 +1,11 @@
 """The rule for acting on earlier changes, which the brief, check(), resolve(), and agents share.
 
-`RULE` is the one wording, which the brief, the Skill, and the agent docs
-quote. `verdict()` applies it to one earlier change for the brief.
-`settle()` applies it to the edits made while open requests were open and
-returns a `Settlement`: `check()` warns about each change it finds unasked,
-and `resolve()` raises its refusal or records what each request undid. The
-module decides and never raises a `LensError`.
+`RULE` is the one wording, which the brief, the message to an agent, the
+Skill, and the agent docs quote. `verdict()` applies it to one earlier
+change for the brief. `settle()` applies it to the edits made while open
+requests were open and returns a `Settlement`: `check()` warns about each
+change it finds unasked, and `resolve()` raises its refusal or records what
+each request undid. The module decides and never raises a `LensError`.
 
 A protected change needs the agreement of the person now asking before an
 edit removes or reverses what it does. The open request's note may name the

@@ -99,6 +99,7 @@ and invalid records count as skipped lines.
 | `proposal` | An agent's proposed standing and quotation                                                                           |
 | `standing` | A person's answer and the standings it supersedes                                                                    |
 | `edit`     | Changes outside resolutions, start and end times, serving request IDs, optional run and file actor                   |
+| `delivery` | The outcome of one send for one opening                                                                              |
 
 An updated note or position can write another opened line for the same
 opening. Use the latest description. Reopening creates a new opening
@@ -113,13 +114,21 @@ code text for changed cells. Repeated baseline bodies and equivalent
 statement sets flag ambiguous cross-kernel matches. Report incomplete
 coverage for bounded or missing inputs. The record never embeds PNGs.
 
+### Delivery lines
+
+An [outbox send](agent-integration.md#delivery) keeps the recipient's
+marimo ID, the opening carried and either the host message ID or the
+error. A batch shares a message ID. Use the opening supplied by the
+sender even if a newer one exists when the call returns.
+
 ### Actors
 
 `_core/identity.py` builds actors. Compare kind, identity source and ID.
 A display name alone cannot join identities across sources. Git identities
 use a digest of the normalized email. Other sources include the operating
-system login and a supplied name. An edit's actor is the notebook file or
-absent.
+system login, a supplied name and the connected agent ID. An edit's
+actor is the notebook file or absent. The recipient of a message and the
+agent named by `resolve(author=...)` answer different questions.
 
 ## Standing and questions
 
@@ -143,7 +152,7 @@ request's question. Answer it with the earlier request's ID and opening.
 
 ### The rule for acting
 
-`rule.py` supplies `RULE` to the brief. `verdict()`
+`rule.py` supplies `RULE` to the brief and agent message. `verdict()`
 advises on one change. `settle()` checks the proposed resolution against
 protected changes and reports refusals to `check()` and `resolve()`.
 A protected reversal needs explicit agreement. Mentioning S1 links
@@ -167,7 +176,7 @@ reach disk. Restoring notebook recording requires a new kernel.
 
 ## Journals
 
-The runtime queues opened, closed and edit lines under lock.
+The runtime queues opened, closed, delivery and edit lines under lock.
 When the outermost locked block exits, a writer can read, filter and
 append outside that lock, then notify watchers. Resolutions require
 synchronous acceptance before any request in the batch closes.
@@ -182,7 +191,7 @@ For `sales.py`, `_adapters/files/record_file.py` manages these files under
 | File                      | Contents                                               |
 | ------------------------- | ------------------------------------------------------ |
 | `sales.py.jsonl`          | Requests, replies, reads, standing and proposals       |
-| `sales.py.activity.jsonl` | Edits                                                  |
+| `sales.py.activity.jsonl` | Edits and deliveries                                   |
 | `sales.py.codes.jsonl`    | Code texts keyed by content address                    |
 | `images/<sha256>.png`     | Annotated selection images                             |
 | `.gitattributes`          | `*.jsonl merge=union -text` when Lens creates the file |

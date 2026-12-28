@@ -1,4 +1,4 @@
-import { WIDGET_TRANSPORT_VERSION } from "@marimo-lens/protocol";
+import { NO_AGENTS, WIDGET_TRANSPORT_VERSION } from "@marimo-lens/protocol";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
@@ -23,6 +23,7 @@ const S2 = readFixture({
     by: "Claude",
   },
 });
+const CLAUDE = { id: "agent-1", name: "Claude Code" };
 const REFUSED = "The kernel refused this.";
 
 let widget: Widget;
@@ -125,20 +126,35 @@ test("a target made in marimo's editor is named so on a host page", () => {
   }
 });
 
-describe("after Done the dock says what to tell an agent", () => {
-  test("until the person closes it", async () => {
-    widget = modelWidget();
+describe("after Done the dock says where the request is", () => {
+  test("waiting for an agent, with the way to connect one, then sent to it", async () => {
+    widget = modelWidget({
+      _agents: { ...NO_AGENTS, messaging: true, pair: "Pair with notebook nb-1" },
+    });
     await done();
-    expect(shown()).toContain("S1 saved. Ask your agent to “address my Lens selection.”");
-    expect(spoken()).toBe("S1 saved. Ask your agent to “address my Lens selection.”");
-    await press("Close message");
+    expect(shown()).toContain("S1 waits for an agent.");
+    expect(spoken()).toBe("S1 waits for an agent.");
+    expect(buttons()).toContain("Copy agent prompt");
+
+    widget.set("_agents", {
+      ...NO_AGENTS,
+      messaging: true,
+      agents: [CLAUDE],
+      recipient: CLAUDE.id,
+      deliveries: {
+        "selection-1": { state: "sent", agent: "Claude Code", at: "2026-07-23T08:00:00Z" },
+      },
+    });
+    expect(shown()).toContain("S1 sent to Claude Code.");
+    expect(spoken()).toBe("S1 sent to Claude Code.");
+    await advance(6100);
     expect(shown()).toBeUndefined();
   });
 
   test("nothing once the request closes", async () => {
-    widget = modelWidget();
+    widget = modelWidget({ _agents: { ...NO_AGENTS, messaging: true } });
     await done();
-    expect(shown()).toContain("S1 saved.");
+    expect(shown()).toContain("S1 waits for an agent.");
     widget.publish({ ...widget.state, revision: 6, selections: [], currentSelectionId: null });
     expect(shown()).toBeUndefined();
     expect(spoken()).toBe("");
@@ -147,7 +163,7 @@ describe("after Done the dock says what to tell an agent", () => {
   test.each(["beside its output", "behind a reveal"])(
     "nothing once an agent works on it %s",
     async (where) => {
-      widget = modelWidget();
+      widget = modelWidget({ _agents: { ...NO_AGENTS, messaging: true } });
       await done();
       if (where === "behind a reveal") {
         widget.emit({
@@ -157,7 +173,7 @@ describe("after Done the dock says what to tell an agent", () => {
           payload: { id: "held", steps: [{ address: { kind: "cell", cellId: "cell-1" } }] },
         });
       }
-      expect(shown()).toContain("S1 saved.");
+      expect(shown()).toContain("S1 waits for an agent.");
       widget.emit({
         protocol: "marimo-lens.event",
         version: WIDGET_TRANSPORT_VERSION,
@@ -177,6 +193,12 @@ describe("after Done the dock says what to tell an agent", () => {
       expect(shown()).toBeUndefined();
     },
   );
+
+  test("what to tell an agent where Lens cannot message one", async () => {
+    widget = modelWidget();
+    await done();
+    expect(shown()).toContain("S1 saved. Ask your agent to “address my Lens selection.”");
+  });
 });
 
 test("a change the kernel has not answered says that it waits", async () => {

@@ -9,7 +9,7 @@ import { useTooltip } from "@/ui/components/tooltip";
 import { moveRowFocus } from "@/ui/focus";
 import { formatExactTime, formatWhen } from "@/ui/relative-time";
 
-/** Location and exact time accompany the row. The tooltip adds change details. */
+/** Location and exact time accompany the row. The tooltip adds delivery or change details. */
 function useRowTooltip(where: string | undefined, time: string | undefined, status?: string) {
   const id = useId();
   const place = [where, time === undefined ? undefined : formatExactTime(time)].filter(

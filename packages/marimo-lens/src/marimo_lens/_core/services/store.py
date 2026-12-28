@@ -169,6 +169,7 @@ class RecordStore:
             codes=self.codes,
             standings=read.standings,
             proposals=tuple(standings.pending(read).values()),
+            deliveries=read.deliveries,
             reads=read.reads,
         )
         self._status = (_parts(read), inputs, status)
@@ -235,5 +236,6 @@ def _parts(read: RecordRead) -> tuple[object, ...]:
         read.standings,
         read.proposals,
         read.reads,
+        read.deliveries,
         read.codes,
     )

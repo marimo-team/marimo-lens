@@ -221,14 +221,14 @@ class RecordedActor(TypedDict):
 
     `source` says where `id` comes from: `host` for the identity the
     notebook host gave a client, `git` for a digest of the git author
-    email, `os` for the operating-system user, `name` for an identity known
-    only by the name someone gave, and `file` for the notebook file. Two
-    actors are the same when their kind, source, and ID match. `name` is the
-    label Lens shows.
+    email, `os` for the operating-system user, `agent` for the ID marimo
+    addresses an agent by, `name` for an identity known only by the name
+    someone gave, and `file` for the notebook file. Two actors are the same
+    when their kind, source, and ID match. `name` is the label Lens shows.
     """
 
     kind: Literal["person", "agent", "file"]
-    source: Literal["host", "git", "os", "name", "file"]
+    source: Literal["host", "git", "os", "agent", "name", "file"]
     id: str
     name: str
 
@@ -279,6 +279,22 @@ class RecordedProposal(TypedDict):
     by: RecordedActor
     quote: str
     proposedAt: str
+
+
+class RecordedDelivery(TypedDict):
+    """One send of a request to an agent connected to the notebook.
+
+    `agent` is the agent's name and `agentId` the ID marimo addresses it
+    by. `outcome` is `sent`, with the `messageId` marimo returned, or
+    `failed`, with the `error` the send raised. `at` is when.
+    """
+
+    agent: str
+    agentId: str
+    outcome: Literal["sent", "failed"]
+    messageId: str | None
+    error: str | None
+    at: str
 
 
 class RecordedUndone(TypedDict):
@@ -359,8 +375,10 @@ class RecordedRequest(TypedDict):
     selection's annotated PNG, or None for a chat request or a selection
     without a captured image. `opening` is the event ID of the opening
     this row resolved, which a reopened request's next resolution does not
-    share. `undoes` names each earlier change the request undid that the
-    resolver reported the requester agreed to.
+    share. `deliveries` are the sends of that opening to an agent, oldest
+    first. `undoes` names each
+    earlier change the request undid that the resolver reported the
+    requester agreed to.
     """
 
     id: str
@@ -382,6 +400,7 @@ class RecordedRequest(TypedDict):
     changes: list[RecordedChange]
     concurrent: list[str]
     image: RecordedImage | None
+    deliveries: list[RecordedDelivery]
     undoes: list[RecordedUndone]
 
 

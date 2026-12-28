@@ -99,8 +99,8 @@ Set `aria-busy="true"` while an element renders. See
 
 ## Decide who sees it
 
-Anyone who can use Lens can leave requests for an agent, which can change the
-notebook. Lens records them all under the name of the person who runs the
+Anyone who can use Lens can send requests to a connected agent, which can change
+the notebook. Lens records them all under the name of the person who runs the
 kernel. Show it only to people you would let edit the notebook.
 
 The output of the cell that imports marimo contains the Lens widget. If you show

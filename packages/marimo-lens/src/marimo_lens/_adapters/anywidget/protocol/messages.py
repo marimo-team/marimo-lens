@@ -42,7 +42,7 @@ RESPONSE_PROTOCOL = "marimo-lens.response"
 
 EVENT_PROTOCOL = "marimo-lens.event"
 
-PROTOCOL_VERSION = 34
+PROTOCOL_VERSION = 35
 
 ProtocolVersion: TypeAlias = Annotated[
     int,
@@ -161,6 +161,18 @@ class SetStandingCommand(CommandBase):
     payload: SetStandingPayload
 
 
+AgentId: TypeAlias = RequestId
+
+
+class ChooseAgentPayload(TransportModel):
+    agent_id: AgentId | None
+
+
+class ChooseAgentCommand(CommandBase):
+    type: Literal["agent.choose"]
+    payload: ChooseAgentPayload
+
+
 class StopRecordPayload(TransportModel):
     pass
 
@@ -196,6 +208,7 @@ ClientCommand: TypeAlias = Annotated[
     | GetRelatedCommand
     | ReadRequestCommand
     | SetStandingCommand
+    | ChooseAgentCommand
     | StopRecordCommand,
     Field(discriminator="type"),
 ]

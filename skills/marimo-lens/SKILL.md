@@ -42,9 +42,10 @@ if request.channel == "chat" and not request.cells:
         print(cell.id, cell.name, cell.status, cell.code.splitlines()[:1])
 ```
 
-A selection is already open. For "address my selection", replace the
-`open_request()` line with `request = lens.current`. If `request_not_found`
-signals that its opening ended, read `lens.requests` again.
+For a `marimo-lens.request` message, use its `fetch` and `resolve` lines.
+The selection is already open. If `request_not_found` signals that this
+opening ended, read `lens.requests` again. For "address my selection",
+replace the `open_request()` line with `request = lens.current`.
 
 Reading a live brief starts work on that request, as opening a chat request
 does. Until it closes, code runs count for every open request whose brief was

@@ -1,4 +1,4 @@
-"""Publish committed state and work to the browser."""
+"""Publish committed state and work to the browser, and queue requests for agents."""
 
 from __future__ import annotations
 
@@ -11,7 +11,9 @@ from ..notebook.snapshot import cell_names
 from ..ports import NotebookReads
 from ..record.build import OpenRequest
 from ..request import Request
+from ..schema.selection import Selection
 from ..selection.state import SelectionState
+from .outbox import Outgoing
 from .recording import Recording
 from .runtime import LensRuntime
 
@@ -122,3 +124,34 @@ class Updates:
             self.publish_work(opening, request)
         except Exception:
             _LOGGER.exception("Lens could not show an agent's work")
+
+    def send_to_agent(self, message: Outgoing | None, *, again: bool) -> None:
+        """Hand a committed selection request to the runtime's outbox, outside the lock."""
+
+        outbox = self.runtime.outbox
+        if outbox is None or message is None:
+            return
+        try:
+            outbox.commit(message, again=again)
+        except Exception:
+            _LOGGER.exception("Lens could not queue a request for an agent")
+
+    def outgoing(self, selection: Selection) -> Outgoing | None:
+        """Snapshot the note and its opening together while the caller holds the lock."""
+
+        opened = self.runtime.requests.get(selection.id)
+        if opened is None or self.runtime.outbox is None:
+            return None
+        document = self.runtime.document
+        cells = tuple(
+            (
+                cell_id,
+                cell.name
+                if document and (cell := document.cells.get(cell_id))
+                else None,
+            )
+            for cell_id in selection.target.cell_ids
+        )
+        return Outgoing(
+            selection.id, selection.label, selection.note, opened.opening, cells=cells
+        )
