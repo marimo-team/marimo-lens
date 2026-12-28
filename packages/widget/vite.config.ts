@@ -16,9 +16,6 @@ export default defineConfig(({ mode }) => ({
       fileName: "widget.css",
     },
     entry: ["src/widget.tsx"],
-    loader: {
-      ".svg": "dataurl",
-    },
     plugins: [stylexRollup({ useCSSLayers: true })],
   },
   test: {

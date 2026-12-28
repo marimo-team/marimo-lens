@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@marimo-lens/brand": "workspace:*",
     "@marimo-lens/python": "workspace:*",
     "@marimo-team/mdx-marimo": "catalog:",
     "@types/node": "catalog:",

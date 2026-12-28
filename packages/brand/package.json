@@ -1,0 +1,37 @@
+{
+  "name": "@marimo-lens/brand",
+  "version": "0.0.1",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./images/*": "./dist/images/*",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "vp pack && node dist/images.mjs",
+    "check": "vp check",
+    "test": "pnpm exec vp test run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/pt-sans": "^5.3.0",
+    "@fontsource/rubik": "^5.3.1",
+    "@resvg/resvg-wasm": "^2.6.2",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "satori": "^0.64.3"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

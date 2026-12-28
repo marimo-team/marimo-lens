@@ -1,4 +1,5 @@
 import { marimoVitePress } from "@marimo-team/mdx-marimo/vitepress";
+import { cpSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vitepress";
 import llmstxt from "vitepress-plugin-llms";
@@ -12,6 +13,8 @@ const baseName = process.env.BASE_PATH?.trim().replace(/^\/+|\/+$/g, "");
 const basePath = baseName ? `/${baseName}` : "";
 const publicDir = fileURLToPath(new URL("../public", import.meta.url));
 const repositoryRoot = fileURLToPath(new URL("../../..", import.meta.url));
+const favicon = import.meta.resolve("@marimo-lens/brand/images/marimo-lens-favicon.svg");
+cpSync(new URL(".", favicon), `${publicDir}/brand`, { recursive: true });
 const publicPath = (path: string): string => `${basePath}${path}`;
 const devPort = process.env.PORT ? Number(process.env.PORT) : undefined;
 // The plugin appends VitePress's base path when it builds Markdown URLs.
@@ -63,6 +66,7 @@ export default defineConfig({
         type: "image/svg+xml",
       },
     ],
+    ["link", { href: publicPath("/brand/marimo-lens-square-light.png"), rel: "apple-touch-icon" }],
     ["meta", { property: "og:type", content: "website" }],
     ["meta", { property: "og:site_name", content: "marimo-lens" }],
     ["meta", { property: "og:image", content: socialImage }],
