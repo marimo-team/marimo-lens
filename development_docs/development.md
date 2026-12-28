@@ -13,26 +13,13 @@ Read [Architecture](architecture.md) for the ownership model. Use
 | [Python](https://www.python.org/)                    | `.python-version` selects Python 3.12 for local development. The package supports Python 3.11 through 3.15. |
 | [uv](https://docs.astral.sh/uv/)                     | Resolves the Python workspace, runs Python tools, and builds distributions.                                 |
 | [Node.js](https://nodejs.org/)                       | The root manifest requires Node.js 26.x.                                                                    |
-| [pnpm](https://pnpm.io/)                             | Use the Corepack-managed version declared in the root `package.json`.                                       |
-| [ShellCheck](https://www.shellcheck.net/)            | Required after changing `scripts/*.sh`. CI runs it for every change.                                        |
+| [pnpm](https://pnpm.io/)                             | Use the version declared in the root `package.json`.                                                        |
+| [Vite+](https://viteplus.dev/guide/run)              | Schedules package tasks and caches their results. Run `pnpm exec vp` when `vp` is outside your `PATH`.      |
 | Git and [GitHub CLI](https://cli.github.com/manual/) | Required for the release workflow. Release commands require authenticated repository access.                |
 
-Enable the repository pnpm version, then install both workspaces:
-
-```sh
-corepack enable
-uv sync --locked
-pnpm install --frozen-lockfile
-```
-
-CI installs Node.js and pnpm from the root manifest through the shared
-`.github/actions/setup-js` action. Vite+ comes from the frozen workspace install.
-
-Install the Chromium browser used by the end-to-end suite:
-
-```sh
-pnpm --filter @marimo-lens/e2e install-browser
-```
+Install both workspaces with `uv sync` and `pnpm install`. CI installs the same
+tools through [the setup action](../.github/actions/setup/action.yml) with
+`uv sync --locked` and `pnpm install --frozen-lockfile`.
 
 The installs can access package indexes. Dependency age gates and the patched
 image dependency are documented in [Dependencies](dependencies.md).
@@ -43,7 +30,7 @@ image dependency are documented in [Dependencies](dependencies.md).
 is created. Build them before Python tests or the example notebook:
 
 ```sh
-pnpm --filter @marimo-lens/python build
+vp run @marimo-lens/python#build
 ```
 
 esbuild writes the resources to
@@ -97,45 +84,29 @@ change cannot be picked up by the current kernel.
 4. Run the owning package check, test, and build commands.
 5. Rebuild the Python browser resources before Python integration tests.
 6. Verify browser-visible changes in a real browser.
-7. Run `make check` before handoff. Run `make package` when distribution
-   contents or build behavior changed.
+7. Run `vp run ready` before handoff.
 
 ## Focused commands
 
 Use package filters while iterating:
 
 ```sh
-pnpm --filter @marimo-lens/protocol check
-pnpm --filter @marimo-lens/protocol test
-pnpm --filter @marimo-lens/image-capture test
-pnpm --filter @marimo-lens/widget check
-pnpm --filter @marimo-lens/widget test
-pnpm --filter @marimo-lens/widget build
+vp run @marimo-lens/protocol#check
+vp run @marimo-lens/protocol#test
+vp run @marimo-lens/image-capture#test
+vp run @marimo-lens/widget#check
+vp run @marimo-lens/widget#test
+vp run @marimo-lens/widget#build
 ```
 
 Build the Python browser resources before focused Python tests:
 
 ```sh
-pnpm --filter @marimo-lens/python build
+vp run @marimo-lens/python#build
 uv run pytest -q
 ```
 
-Run the repository gate before handoff:
-
-```sh
-make check
-```
-
-`make check` validates the lockfile, checks and tests the TypeScript workspace,
-builds packages and documentation, checks Python formatting and types, runs
-Python tests, runs the Chromium end-to-end suite and ShellCheck, and checks
-whitespace. Run `make package` separately for distribution changes.
-
-Run the shell check after changing release scripts:
-
-```sh
-shellcheck scripts/*.sh
-```
+Run `vp run ready` before handoff.
 
 See [Testing](testing.md) for the complete test and CI matrix.
 
@@ -144,8 +115,8 @@ See [Testing](testing.md) for the complete test and CI matrix.
 Serve or build the public site with:
 
 ```sh
-make docs-serve
-make docs
+vp run docs:dev
+vp run docs:build
 ```
 
 Read [Documentation](documentation.md) before changing public pages,
@@ -154,7 +125,7 @@ interactive examples, navigation, or brand assets.
 Build and validate the Python archives with:
 
 ```sh
-make package
+vp run package
 ```
 
 This command replaces the ignored root `dist/` directory and can resolve build

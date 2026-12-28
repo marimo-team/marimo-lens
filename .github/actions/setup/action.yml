@@ -1,0 +1,35 @@
+name: Set up workspace
+description: Install the declared Node, pnpm and optional Python toolchains.
+inputs:
+  uv:
+    description: Install uv and Python
+    default: "true"
+  python-version:
+    description: Override the repository Python version
+    default: ""
+  workspace:
+    description: Install locked workspace dependencies
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: voidzero-dev/setup-vp@3754dd7dbdb32bd8f6d28b6043de13ad3a75f21f # v1.21.1
+      with:
+        node-version-file: package.json
+        version-file: pnpm-workspace.yaml
+        run-install: "false"
+        cache: ${{ inputs.workspace == 'true' }}
+    - name: Install JavaScript workspace
+      if: inputs.workspace == 'true'
+      shell: bash
+      run: pnpm install --frozen-lockfile
+    - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+      if: inputs.uv == 'true'
+      with:
+        python-version: ${{ inputs.python-version }}
+        enable-cache: ${{ inputs.workspace == 'true' }}
+        cache-dependency-glob: uv.lock
+    - name: Install Python workspace
+      if: inputs.uv == 'true' && inputs.workspace == 'true'
+      shell: bash
+      run: uv sync --locked

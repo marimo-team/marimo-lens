@@ -238,7 +238,6 @@ export function useDockPosition(ref: RefObject<HTMLElement | null>) {
   }, [dom, ref]);
 }
 
-/* oxlint-disable anti-slop/no-runtime-typeof -- Validate untrusted browser storage at the I/O boundary. */
 function readPosition(win: Window): Position {
   try {
     const saved: unknown = JSON.parse(win.localStorage.getItem(POSITION_KEY) ?? "null");
@@ -262,5 +261,3 @@ function readPosition(win: Window): Position {
   }
   return DEFAULT_POSITION;
 }
-
-/* oxlint-enable anti-slop/no-runtime-typeof */

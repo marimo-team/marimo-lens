@@ -71,7 +71,6 @@ export function observeVisibleViewport(
   // Re-observe because translation can preserve the intersection ratio.
   const onMessage = (event: MessageEvent<unknown>) => {
     const data = event.data;
-    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Validate the host message at the browser I/O boundary.
     if (data && typeof data === "object" && "type" in data && data.type === "view-scroll") {
       refresh();
     }

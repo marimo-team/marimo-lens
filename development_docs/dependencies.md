@@ -116,7 +116,7 @@ An update requires:
 7. Run owner-document, iframe, scroll, shadow-root, and cancellation scenarios
    in a real browser.
 8. Rebuild the Python browser resources.
-9. Run `make check` and `make package`.
+9. Run `vp run ready` and `vp run package`.
 
 ## Add or update a Python dependency
 
@@ -126,8 +126,8 @@ An update requires:
 4. Update `uv.lock` once.
 5. Inspect the resolved packages and source indexes.
 6. Run the importing package's focused tests and type checks.
-7. Run `uv lock --check` and `make check`.
-8. Run `make package` for a published or build dependency.
+7. Run `uv lock --check` and `vp run ready`.
+8. Run `vp run package` for a published or build dependency.
 9. Verify the direct wheel and source-distribution rebuild.
 
 If the project release-age policy blocks the selected version, stop and report
@@ -143,9 +143,9 @@ review decision.
 4. Update the manifest and `pnpm-lock.yaml` together.
 5. Inspect added transitive packages and lifecycle-build requests.
 6. Run the owning package check, test, and build.
-7. Run `pnpm check`, `pnpm test`, and `pnpm build`.
+7. Run `vp run lint`, `vp run typecheck`, `vp run test`, and `vp run build`.
 8. Rebuild `@marimo-lens/python` when the dependency enters the browser bundle.
-9. Run `make package` when distribution contents change.
+9. Run `vp run package` when distribution contents change.
 
 Ask before expanding `allowBuilds`, trust exclusions, release-age exclusions,
 or patch scope. Each entry changes the workspace supply-chain boundary.

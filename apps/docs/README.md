@@ -11,7 +11,7 @@ browser validation checklist.
 Serve with hot reload from the repository root:
 
 ```sh
-make docs-serve
+vp run docs:dev
 ```
 
 [Portless](https://portless.sh/) assigns a port and prints the local URL.
@@ -22,10 +22,10 @@ for local HTTPS setup.
 Build the static site:
 
 ```sh
-make docs
+vp run docs:build
 ```
 
-Both targets build the local `marimo-lens` browser resources before VitePress.
+Both tasks build the local `marimo-lens` browser resources before VitePress.
 Generated output appears in `.vitepress/dist/`.
 
 ## Add interactive marimo cells

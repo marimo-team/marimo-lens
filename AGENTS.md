@@ -8,18 +8,18 @@ configured DOM roots and exposes bounded selection and graph context to agents.
 
 Use the Node and pnpm versions declared in `package.json`.
 
-| Purpose                | Command                          | Expected result                 |
-| ---------------------- | -------------------------------- | ------------------------------- |
-| Install Python         | `uv sync --locked`               | Workspace environment resolves  |
-| Install JavaScript     | `pnpm install --frozen-lockfile` | Workspace packages resolve      |
-| Check JavaScript       | `pnpm check`                     | Format, lint, and types pass    |
-| Test JavaScript        | `pnpm test`                      | Package tests pass              |
-| Build workspace        | `pnpm build`                     | Packages and docs build         |
-| Test Python            | `uv run pytest -q`               | Python tests pass               |
-| Check shell scripts    | `shellcheck scripts/*.sh`        | Shell diagnostics are clear     |
-| Build documentation    | `make docs`                      | VitePress site builds           |
-| Validate distributions | `make package`                   | Wheel and source archive pass   |
-| Run local gate         | `make check`                     | Repository checks pass in order |
+| Purpose                            | Command                                  |
+| ---------------------------------- | ---------------------------------------- |
+| Install dependencies               | `pnpm install` and `uv sync`             |
+| Format source                      | `vp run format`                          |
+| Lint and check types               | `vp run lint` and `vp run typecheck`     |
+| Run package tests                  | `vp run test`                            |
+| Build workspace packages and docs  | `vp run build`                           |
+| Test notebook interactions         | `vp run test:e2e`                        |
+| Serve or build documentation       | `vp run docs:dev` or `vp run docs:build` |
+| Build and verify release artifacts | `vp run package`                         |
+| Check changed packages             | `pnpm exec vp run check:changed`         |
+| Run the full local gate            | `vp run ready`                           |
 
 Build the browser assets before Python tests. `Lens` loads the generated
 `widget.js` and `widget.css` files when its model is created.
@@ -58,17 +58,17 @@ runtime and notebook adapters.
 Unqualified Python paths in this table live in
 `packages/marimo-lens/src/marimo_lens/`.
 
-| Change                          | Primary source                                                                                 | Required companions                                                          |
-| ------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Public Python API               | `__init__.py`, `_widget/lens.py`, `_widget/arguments.py`, `_context/lens_context.py`, `_core/` | Package README, API docs, and Python boundary tests                          |
-| Selection lifecycle or History  | `_selection/`, `_record/history.py`, `_protocol/`, `packages/protocol/`, widget selection      | Python and browser contract tests, context projection, built assets          |
-| Runtime context                 | `_notebook/`, `_marimo/`, `_context/`                                                          | Context, control, and runtime tests and the public context reference         |
-| Request record and status       | `_core/record.py`, `_record/`, `_session/runtime.py`, `_checks.py`, `__main__.py`              | Record choice, record, journal, and check tests                              |
-| Agent capture or feedback       | `_widget/capture.py`, `_protocol/`, widget anywidget and transient modules                     | Transport, image, agent, and browser checks, and built assets                |
-| Browser interaction             | `packages/widget/src/` folders                                                                 | Owning package checks, tests, build, and real-browser evidence               |
-| PNG composition                 | `packages/image-capture/`                                                                      | Image-capture tests and real-browser capture                                 |
-| Documentation                   | `docs/` and `apps/docs/`                                                                       | Docs build, links, generated text views, desktop and narrow browser checks   |
-| Bundling, packaging, or release | Vite, Hatch, workspace manifests, `Makefile`, and `scripts/`                                   | Built assets, `make package`, archive and shell checks, and contributor docs |
+| Change                          | Primary source                                                                                 | Required companions                                                        |
+| ------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Public Python API               | `__init__.py`, `_widget/lens.py`, `_widget/arguments.py`, `_context/lens_context.py`, `_core/` | Package README, API docs, and Python boundary tests                        |
+| Selection lifecycle or History  | `_selection/`, `_record/history.py`, `_protocol/`, `packages/protocol/`, widget selection      | Python and browser contract tests, context projection, built assets        |
+| Runtime context                 | `_notebook/`, `_marimo/`, `_context/`                                                          | Context, control, and runtime tests and the public context reference       |
+| Request record and status       | `_core/record.py`, `_record/`, `_session/runtime.py`, `_checks.py`, `__main__.py`              | Record choice, record, journal, and check tests                            |
+| Agent capture or feedback       | `_widget/capture.py`, `_protocol/`, widget anywidget and transient modules                     | Transport, image, agent, and browser checks, and built assets              |
+| Browser interaction             | `packages/widget/src/` folders                                                                 | Owning package checks, tests, build, and real-browser evidence             |
+| PNG composition                 | `packages/image-capture/`                                                                      | Image-capture tests and real-browser capture                               |
+| Documentation                   | `docs/` and `apps/docs/`                                                                       | Docs build, links, generated text views, desktop and narrow browser checks |
+| Bundling, packaging, or release | Vite, Hatch, workspace manifests, `vite.config.ts`, and `scripts/`                             | Built assets, `vp run package`, archive checks, and contributor docs       |
 
 ## Conventions
 
@@ -106,10 +106,10 @@ Unqualified Python paths in this table live in
 
 ## Validation
 
-- Run focused package checks while iterating and `make check` before handoff.
+- Run focused package checks while iterating and `vp run ready` before handoff.
 - Run the owning package check, test, and build commands after TypeScript
   changes.
-- Run `make package` after changes to bundling, packaging, or release files.
+- Run `vp run package` after changes to bundling, packaging, or release files.
 
 ## Reference
 

@@ -1,25 +1,18 @@
 # Releases
 
-Maintainers request a release with an authenticated GitHub CLI:
+Request the next patch release with the shared [GitHub CLI command](https://github.com/marimo-team/internal-gh-actions#release-command).
 
 ```sh
-./scripts/release.sh patch
+gh release-control request patch
 ```
 
-Accepts `patch`, `minor`, `major`, or a stable `X.Y.Z` version.
-Review and merge the generated PR after CI passes. Then another `marimo-eng` member
-approves tagging in the protected `release` environment. Preparation needs no environment approval.
-See the [maintainer runbook](https://github.com/marimo-team/github-maintenance/blob/main/docs/releases.md) (internal).
+Install the command and its Docker runtime, then authenticate with `gh auth login`.
+Use `minor`, `major`, or an explicit stable `X.Y.Z` in place of `patch`.
+Review and merge the version and lockfile changes in the release PR.
 
-See [package checks and previews](development_docs/release.md) for repository-specific details.
+Tagging requires successful CI for the merge commit and approval from another
+release-team member in the protected `release` environment. The annotated
+`vX.Y.Z` tag starts publication. Use `gh release-control status` to follow it.
 
-## Local preparation
-
-Install Node 22+, Git, Docker with a running local daemon, and the shared
-[`gh release-control` command](https://github.com/marimo-team/internal-gh-actions#release-command).
-Authenticate with `gh auth login`.
-
-The shortcut prepares fresh `main` in a credential-free Docker container and opens the PR
-using your GitHub login. Your checkout stays untouched. Normal PR review and CI still apply.
-Use `gh release-control request patch --dry-run` to validate without creating a PR.
-Use `gh release-control status` to follow the PR, final approval, and publication.
+See the [organization release runbook](https://github.com/marimo-team/github-maintenance/blob/main/docs/releases.md)
+and [package verification and recovery](development_docs/release.md).

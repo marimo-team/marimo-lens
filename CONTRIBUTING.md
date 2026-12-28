@@ -14,14 +14,13 @@ are the easiest to review.
 ## Set up
 
 Use Python 3.12 from `.python-version`. The root `package.json` requires Node.js
-24 or newer and declares the pnpm version. Install Python packages with
+26.15.1 or a later 26 release and declares the pnpm version. Install Python packages with
 [uv](https://docs.astral.sh/uv/) and JavaScript packages with [pnpm](https://pnpm.io/).
 
 ```sh
-corepack enable
-uv sync --locked
-pnpm install --frozen-lockfile
-pnpm --filter @marimo-lens/python build
+uv sync
+pnpm install
+vp run @marimo-lens/python#build
 ```
 
 The browser build creates the widget resources loaded by the Python package.
@@ -45,21 +44,21 @@ and maps source areas to their required evidence.
 Run the repository gate before opening a pull request:
 
 ```sh
-make check
+vp run ready
 ```
 
 For documentation changes, also inspect the rendered site at desktop and
 narrow widths:
 
 ```sh
-make docs-serve
+vp run docs:dev
 ```
 
 For bundling, packaging, manifest, or release changes, validate the Python
 archives:
 
 ```sh
-make package
+vp run package
 ```
 
 ## Architecture guardrails

@@ -4,9 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
-    "install-browser": "playwright install --with-deps chromium",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
@@ -14,6 +12,7 @@
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "esbuild": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
   }
 }
