@@ -5,7 +5,7 @@ build-backend = "agent_plugins.build.hatchling"
 [project]
 name = "marimo-lens"
 version = "0.2.6"
-description = "Point at results in a marimo notebook, hand them to your agent with a note, and optionally keep a record of what each request changed"
+description = "Attach a note to any result in a marimo notebook and give your agent the code, dependencies and earlier requests for that result"
 requires-python = ">=3.11,<3.16"
 readme = "README.md"
 license = "Apache-2.0"
@@ -22,10 +22,15 @@ classifiers = [
 dependencies = [
   "agent-plugins>=0.2.4",
   "anywidget>=0.9",
-  "marimo>=0.25.2",
+  "marimo>=0.26.1",
+  "psutil>=5.6; sys_platform != 'emscripten'",
   "pydantic>=2.11",
   "traitlets>=5",
+  "typing-extensions>=4.4",
 ]
+
+[project.scripts]
+marimo-lens = "marimo_lens.__main__:main"
 
 [project.entry-points."marimo.agent.capability"]
 lens = "marimo_lens._capability"

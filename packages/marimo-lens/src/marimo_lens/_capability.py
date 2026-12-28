@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from types import ModuleType
 
-import agent_plugins
+from ._agent import skill
 
 __all__ = []
 
@@ -24,18 +24,15 @@ class _CapabilityModule(ModuleType):
         # Keep the resource-backed property out of those member scans.
         return [name for name in super().__dir__() if name != "__doc__"]
 
-    # marimo discovers this module through metadata. Read resources when help()
-    # requests the briefing, so discovery and imports stay lazy.
+    # marimo discovers this module through metadata. Read the skill when help()
+    # requests the briefing, so discovery and imports stay lazy. Its reference
+    # files load on demand through `marimo_lens.skill()`.
     @property
     def __doc__(self) -> str | None:  # pyrefly: ignore [bad-override]
         summary = self.__dict__.get("__doc__")
         if not isinstance(summary, str):
             return None
-        briefing = agent_plugins.read("marimo-lens")
-        # Native discovery already runs in the notebook environment. Retain the
-        # installed inventory and complete skill after the CLI bootstrap guidance.
-        inventory = "## Plugin inventory"
-        return f"{_SUMMARY}\n\n" + briefing[briefing.index(inventory) :]
+        return f"{_SUMMARY}\n\n{skill().body.strip()}\n"
 
     @__doc__.setter
     def __doc__(self, value: str | None) -> None:  # pyright: ignore[reportIncompatibleVariableOverride]

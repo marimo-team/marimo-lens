@@ -30,7 +30,7 @@ uv add marimo-lens
 uv run marimo edit notebook.py
 ```
 
-Requires Python 3.11–3.15 and marimo 0.25.2 or newer. marimo mounts Lens
+Requires Python 3.11–3.15 and marimo 0.26.1 or newer. marimo mounts Lens
 automatically once a cell that imports marimo runs. Mount it yourself to choose
 its options:
 

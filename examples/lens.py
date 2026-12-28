@@ -7,9 +7,9 @@ app = marimo.App(width="medium")
 @app.cell(hide_code=True)
 def _():
     import marimo as mo
-    from marimo_lens import Lens
+    import marimo_lens
 
-    return Lens, mo
+    return marimo_lens, mo
 
 
 @app.cell(hide_code=True)
@@ -100,9 +100,8 @@ def _(filtered_sales, mo, region):
 
 
 @app.cell(hide_code=True)
-def _(Lens, mo):
-    lens = Lens()
-    mo.output.replace(lens)
+def _(marimo_lens):
+    marimo_lens.mount()
 
 
 if __name__ == "__main__":
