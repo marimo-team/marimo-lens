@@ -13,7 +13,9 @@ class ChecksFailed extends Schema.TaggedError<ChecksFailed>()("ChecksFailed", {}
 const root = fileURLToPath(new URL("..", import.meta.url));
 const git = (args: Array<string>) => run("git", args, root);
 // Each package follows the ones it `uses`. Its checks run when a changed path
-// matches its `paths` or a package it uses changes.
+// matches its `paths` or a package it uses changes. The models in
+// tests/model-check describe source in the Python, widget, and protocol
+// packages, so a change to that source checks them again.
 const checks = [
   { package: "brand", paths: /^packages\/brand\//, uses: [], tasks: ["check", "test"] },
   { package: "protocol", paths: /^packages\/protocol\//, uses: [], tasks: ["check", "test"] },
@@ -42,12 +44,18 @@ const checks = [
     tasks: ["typecheck"],
   },
   { package: "scripts", paths: /^scripts\//, uses: [], tasks: ["typecheck", "test"] },
+  {
+    package: "model-check",
+    paths: /^(tests\/model-check|packages\/(marimo-lens|widget|protocol)\/src)\//,
+    uses: [],
+    tasks: ["check", "test"],
+  },
 ];
 // Python tests read the protocol's schemas and fixtures, the target cases they
-// share with the widget, every page that can quote the rule, and the API
-// reference its generator writes.
+// share with the widget, every page that can quote the rule, the API reference
+// its generator writes, and the traces of the kernel models.
 const python =
-  /^(packages\/(marimo-lens|protocol)|development_docs|docs|examples|skills|tests\/host-protocol)\//;
+  /^(packages\/(marimo-lens|protocol)|development_docs|docs|examples|skills|tests\/host-protocol|tests\/model-check\/kernel)\//;
 const pythonFiles = new Set([
   ".python-version",
   "README.md",

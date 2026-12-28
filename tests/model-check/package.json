@@ -1,0 +1,17 @@
+{
+  "name": "@marimo-lens/model-check",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "vp check",
+    "test": "pnpm exec vp test run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "tla": "0.0.10",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

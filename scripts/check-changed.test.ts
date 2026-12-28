@@ -87,6 +87,17 @@ it.layer(NodeServices.layer)("changed package checks", (it) => {
     }),
   );
 
+  it.effect("checks the models when the Python source they describe changes", () =>
+    Effect.gen(function* () {
+      expect(yield* selectedTasks("packages/marimo-lens/src/marimo_lens/_core/outbox.py")).toEqual([
+        "@marimo-lens/model-check#check",
+        "@marimo-lens/model-check#test",
+        "@marimo-lens/python#check",
+        "@marimo-lens/python#test",
+      ]);
+    }),
+  );
+
   it.effect("checks every package that uses changed source", () =>
     Effect.gen(function* () {
       expect(yield* selectedTasks("packages/protocol/src/index.ts")).toEqual([
@@ -98,6 +109,8 @@ it.layer(NodeServices.layer)("changed package checks", (it) => {
         "@marimo-lens/widget#test",
         "@marimo-lens/e2e#typecheck",
         "@marimo-lens/e2e#test",
+        "@marimo-lens/model-check#check",
+        "@marimo-lens/model-check#test",
         "@marimo-lens/python#check",
         "@marimo-lens/python#test",
       ]);
@@ -119,6 +132,39 @@ it.layer(NodeServices.layer)("changed package checks", (it) => {
       expect(yield* selectedTasks("packages/widget/src/app/note-commit.ts")).toEqual([
         "@marimo-lens/widget#check",
         "@marimo-lens/widget#test",
+        "@marimo-lens/model-check#check",
+        "@marimo-lens/model-check#test",
+      ]);
+    }),
+  );
+
+  it.effect("runs the model checks once when a model and its source change together", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* selectedTasks(
+          "tests/model-check/widget/NoteCommit.tla",
+          "packages/widget/src/app/note-commit.ts",
+        ),
+      ).toEqual([
+        "@marimo-lens/widget#check",
+        "@marimo-lens/widget#test",
+        "@marimo-lens/model-check#check",
+        "@marimo-lens/model-check#test",
+      ]);
+    }),
+  );
+
+  it.effect("replays kernel model traces in the Python tests", () =>
+    Effect.gen(function* () {
+      expect(yield* selectedTasks("tests/model-check/kernel/Outbox.cfg")).toEqual([
+        "@marimo-lens/model-check#check",
+        "@marimo-lens/model-check#test",
+        "@marimo-lens/python#check",
+        "@marimo-lens/python#test",
+      ]);
+      expect(yield* selectedTasks("tests/model-check/widget/AttentionQueue.cfg")).toEqual([
+        "@marimo-lens/model-check#check",
+        "@marimo-lens/model-check#test",
       ]);
     }),
   );
@@ -150,6 +196,8 @@ it.layer(NodeServices.layer)("changed package checks", (it) => {
       ).toEqual([
         "@marimo-lens/widget#check",
         "@marimo-lens/widget#test",
+        "@marimo-lens/model-check#check",
+        "@marimo-lens/model-check#test",
         "@marimo-lens/python#check",
         "@marimo-lens/python#test",
       ]);

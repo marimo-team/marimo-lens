@@ -26,6 +26,7 @@ python:
   - development_docs/**
   - docs/**
   - tests/host-protocol/**
+  - tests/model-check/kernel/**
 e2e:
   - *lens
   - apps/e2e/**

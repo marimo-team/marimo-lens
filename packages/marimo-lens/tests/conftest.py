@@ -1,11 +1,21 @@
 from __future__ import annotations
 
 import getpass
+import os
 import pathlib
 
 import pytest
+from hypothesis import settings
 
 from tests.support.kernel import SALES, FakeNotebook
+
+settings.register_profile(
+    "lens", max_examples=20, stateful_step_count=18, derandomize=True, deadline=None
+)
+settings.register_profile(
+    "deep", max_examples=200, stateful_step_count=50, deadline=None
+)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "lens"))
 
 
 @pytest.fixture(autouse=True)
