@@ -1,3 +1,8 @@
+# /// script
+# [tool.marimo-lens]
+# autoload = false
+# ///
+
 import marimo
 
 __generated_with = "0.24.0"
@@ -6,14 +11,10 @@ app = marimo.App(width="medium")
 
 @app.cell(hide_code=True)
 def _():
-    import html
-    import json
-    import time
-
     import marimo as mo
-    from marimo_lens import Lens, LensError
+    import marimo_lens
 
-    return Lens, LensError, html, json, mo, time
+    return marimo_lens, mo
 
 
 @app.cell
@@ -37,14 +38,9 @@ def _(mo):
 
 @app.cell(hide_code=True)
 def _(mo):
-    target_mode = mo.ui.dropdown(
-        ["Notebook outputs", "DOM roots", "Invalid selector"],
-        value="Notebook outputs",
-        label="Target mode",
-    )
     show_revenue = mo.ui.checkbox(value=True, label="Show revenue")
-    mo.hstack([target_mode, show_revenue], justify="start", wrap=True)
-    return show_revenue, target_mode
+    mo.hstack([show_revenue], justify="start")
+    return (show_revenue,)
 
 
 @app.cell(hide_code=True)
@@ -91,16 +87,10 @@ def _(mo, show_revenue):
 
 
 @app.cell(hide_code=True)
-def _(Lens, target_mode):
-    _selectors = {
-        "Notebook outputs": None,
-        "DOM roots": '[aria-label="Revenue by month"]',
-        "Invalid selector": "[",
-    }
-    lens = Lens(record=True, dom_selector=_selectors[target_mode.value])
-    duplicate_lens = Lens(record=True, dom_selector=_selectors[target_mode.value])
-    activity = {}
-    return activity, duplicate_lens, lens
+def _(marimo_lens):
+    lens = marimo_lens.mount()
+    held = {}
+    return held, lens
 
 
 @app.cell(hide_code=True)
@@ -114,160 +104,9 @@ def _(mo):
 
 
 @app.cell(hide_code=True)
-def _(duplicate_lens, lens, mo, views):
+def _(lens, mo, views):
     mo.stop(views.value == "Hidden")
-    mo.output.replace(
-        mo.vstack([lens, duplicate_lens]) if views.value == "Duplicate" else lens
-    )
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    action = mo.ui.dropdown(
-        [
-            "Inspect context",
-            "Connect to active Lens",
-            "Start activity",
-            "Start multiline activity",
-            "Stop activity",
-            "Reveal",
-            "Resolve",
-            "Remember revision",
-            "Resolve remembered",
-            "Resolve unknown",
-            "Record chat request",
-            "Seed 63 selections",
-        ],
-        value="Inspect context",
-        label="Agent action",
-    )
-    execute = mo.ui.run_button(label="Run agent action")
-    mo.hstack([action, execute], justify="start", wrap=True)
-    return action, execute
-
-
-@app.cell(hide_code=True)
-def _(LensError, action, activity, execute, html, json, lens, mo, time):
-    mo.stop(not execute.value)
-    _error = None
-    _mounted = None
-    if action.value == "Connect to active Lens":
-        import marimo_lens.agent as lens_agent
-
-        try:
-            _mounted = lens_agent.connect()
-        except LensError as _caught:
-            _error = {"code": _caught.code, "revision": _caught.revision}
-            _context = lens.context()
-        else:
-            _context = _mounted.context()
-    else:
-        _context = lens.context()
-    _references = _context.references
-    _selections = _references["selections"]
-    if action.value == "Seed 63 selections":
-        # Seed through the widget transport so Python still validates every revision.
-        # The browser test exercises the final admission and overflow through gestures.
-        _state = lens.get_state("_state")["_state"]
-        assert len(_state["selections"]) == 1
-        assert lens.comm is not None
-        _template = _state["selections"][0]
-        with lens.hold_sync():
-            for _index in range(2, 64):
-                _command = {
-                    "protocol": "marimo-lens.command",
-                    "version": 9,
-                    "requestId": f"seed-{_index}",
-                    "type": "selection.put",
-                    "payload": {
-                        "selection": {
-                            **_template,
-                            "id": f"seed-{_index}",
-                            "label": f"S{_index}",
-                            "snapshot": {
-                                "status": "failed",
-                                "capturedAt": _template["createdAt"],
-                            },
-                        },
-                        "imageAction": "clear",
-                        "expectedRevision": lens.get_state("_state")["_state"][
-                            "revision"
-                        ],
-                    },
-                }
-                lens.comm.handle_msg(
-                    {
-                        "content": {"data": {"method": "custom", "content": _command}},
-                        "buffers": [],
-                    }
-                )
-    elif action.value in ("Start activity", "Start multiline activity"):
-        activity["handle"] = lens.start_activity(
-            _selections[0],
-            expected_revision=_references["revision"],
-            message=(
-                "\n".join(f"Step {i}" for i in range(1, 31))
-                if action.value == "Start multiline activity"
-                else "Checking monthly revenue"
-            ),
-        )
-    elif action.value == "Stop activity":
-        lens.stop_activity(activity["handle"])
-    elif action.value == "Reveal":
-        lens.reveal(
-            _selections[0],
-            expected_revision=_references["revision"],
-            duration_ms=10_000,
-            message="Compare these months",
-        )
-    elif action.value == "Resolve":
-        lens.resolve(
-            [_selection["id"] for _selection in _selections],
-            expected_revision=_references["revision"],
-            summary="Checked the revenue totals",
-        )
-    elif action.value == "Record chat request":
-        lens.resolve(
-            lens.open_request("Explain the revenue dip"),
-            expected_revision=_references["revision"],
-            summary="The dip follows the March refunds",
-        )
-    elif action.value == "Remember revision":
-        activity["revision"] = _references["revision"]
-    elif action.value in {"Resolve remembered", "Resolve unknown"}:
-        try:
-            lens.resolve(
-                [_selection["id"] for _selection in _selections]
-                + (["missing-selection"] if action.value == "Resolve unknown" else []),
-                expected_revision=activity["revision"]
-                if action.value == "Resolve remembered"
-                else _references["revision"],
-            )
-        except LensError as _caught:
-            _error = {"code": _caught.code, "revision": _caught.revision}
-    _started = time.perf_counter()
-    _result = _mounted.context() if _mounted is not None else lens.context()
-    _text = _result.text
-    _elapsed_ms = (time.perf_counter() - _started) * 1000
-    activity["sequence"] = activity.get("sequence", 0) + 1
-    _report = {
-        "action": action.value,
-        "sequence": activity["sequence"],
-        "error": _error,
-        "mounted_identity": _mounted.identity if _mounted is not None else None,
-        "context_ms": _elapsed_ms,
-        "references": _result.references,
-        "images": {
-            _key: {"bytes": len(_image), "signature": _image[:8].hex()}
-            for _key, _image in _result.images.items()
-        },
-        "text": _text,
-    }
-    mo.Html(
-        '<pre aria-label="Agent result" style="max-height:160px;overflow:auto">'
-        + html.escape(json.dumps(_report))
-        + "</pre>"
-    )
+    mo.output.replace(mo.vstack([lens, lens]) if views.value == "Duplicate" else lens)
 
 
 @app.cell(hide_code=True)

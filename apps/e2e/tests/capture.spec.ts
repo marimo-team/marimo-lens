@@ -1,10 +1,16 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { captureSelectionSnapshot, captureOutputSnapshot } from "@marimo-lens/image-capture";
+import type { Page } from "@playwright/test";
+
+import { expect, test } from "@playwright/test";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 
 declare global {
   interface Window {
-    captureProbe: typeof import("@marimo-lens/image-capture");
+    captureProbe: {
+      captureSelectionSnapshot: typeof captureSelectionSnapshot;
+      captureOutputSnapshot: typeof captureOutputSnapshot;
+    };
   }
 }
 
@@ -17,7 +23,7 @@ test.beforeAll(async () => {
     format: "iife",
     globalName: "captureProbe",
   });
-  captureScript = bundle.outputFiles[0]!.text;
+  captureScript = bundle.outputFiles[0].text;
 });
 
 async function openCaptureFixture(page: Page, body: string) {
@@ -31,10 +37,12 @@ async function openCaptureFixture(page: Page, body: string) {
 }
 
 test("captures styled and aligned SVG marks", async ({ page }) => {
-  const errors: string[] = [];
+  const errors: Array<string> = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
   });
   await openCaptureFixture(
     page,
@@ -44,12 +52,14 @@ test("captures styled and aligned SVG marks", async ({ page }) => {
     const output = document.querySelector("main")!;
     const result = await window.captureProbe.captureSelectionSnapshot({
       selectionId: "svg-selection",
-      label: "S1",
+      marker: { label: "S1", color: "#0880ea" },
       output,
       detailElement: output,
       anchor: { kind: "point", x: 0.9, y: 0.9 },
     });
-    if (result.status === "failed") throw new Error(result.snapshot.error);
+    if (result.status === "failed") {
+      throw new Error(result.snapshot.error);
+    }
     const image = await createImageBitmap(
       new Blob([new Uint8Array(result.snapshot.bytes)], { type: "image/png" }),
     );
@@ -63,6 +73,42 @@ test("captures styled and aligned SVG marks", async ({ page }) => {
   });
   expect(pixel).toEqual([255, 122, 87, 255]);
   expect(errors).toEqual([]);
+});
+
+test("captures content whose top margin collapses through the output at its place", async ({
+  page,
+}) => {
+  // The section's margin reaches above <main> on the page, as a heading's
+  // does through a marimo output, so the red band starts at the top of <main>.
+  await openCaptureFixture(
+    page,
+    '<style>body{margin:0;padding-top:80px}</style><main style="width:200px;height:200px"><section style="margin-top:40px"><div style="height:60px;background:rgb(220,40,60)"></div></section></main>',
+  );
+  const column = await page.evaluate(async () => {
+    const output = document.querySelector("main")!;
+    const result = await window.captureProbe.captureSelectionSnapshot({
+      selectionId: "margin",
+      marker: { label: "S1", color: "#0880ea" },
+      output,
+      detailElement: output,
+      anchor: { kind: "point", x: 0.9, y: 0.9 },
+    });
+    if (result.status === "failed") {
+      throw new Error(result.snapshot.error);
+    }
+    const image = await createImageBitmap(
+      new Blob([new Uint8Array(result.snapshot.bytes)], { type: "image/png" }),
+    );
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    image.close();
+    const red = (y: number) => context.getImageData(30, y, 1, 1).data.join(",") === "220,40,60,255";
+    return { top: red(5), bottom: red(55), below: red(80) };
+  });
+  expect(column).toEqual({ top: true, bottom: true, below: false });
 });
 
 test("small DOM captures include their card and preserve point and region coordinates", async ({
@@ -104,13 +150,15 @@ test("small DOM captures include their card and preserve point and region coordi
             : { kind: "rect" as const, x: 0, y: 0, width: 1, height: 1 };
         const result = await window.captureProbe.captureSelectionSnapshot({
           selectionId: kind,
-          label: "S1",
+          marker: { label: "S1", color: "#0880ea" },
           output,
           detailElement: output,
           anchor,
           context: scenario === "explicit" ? document.getElementById("capture-context")! : "auto",
         });
-        if (result.status === "failed") throw new Error(result.snapshot.error);
+        if (result.status === "failed") {
+          throw new Error(result.snapshot.error);
+        }
         const image = await createImageBitmap(
           new Blob([new Uint8Array(result.snapshot.bytes)], { type: "image/png" }),
         );
@@ -143,7 +191,7 @@ test("small DOM captures include their card and preserve point and region coordi
     expect(result.background).toEqual([230, 245, 210, 255]);
     expect(result.heading).toBeGreaterThan(100);
     await testInfo.attach(`context-${scenario}`, {
-      body: Buffer.from(result.png.split(",")[1]!, "base64"),
+      body: Buffer.from(result.png.split(",")[1], "base64"),
       contentType: "image/png",
     });
   }
@@ -157,12 +205,14 @@ test("context captures retain every corner of a large selected rectangle", async
   const evidence = await page.evaluate(async () => {
     const result = await window.captureProbe.captureSelectionSnapshot({
       selectionId: "rectangle",
-      label: "S1",
+      marker: { label: "S1", color: "#0880ea" },
       output: document.querySelector("article")!,
       context: document.querySelector("main")!,
       anchor: { kind: "rect", x: 0, y: 0, width: 1, height: 1 },
     });
-    if (result.status === "failed") throw new Error(result.snapshot.error);
+    if (result.status === "failed") {
+      throw new Error(result.snapshot.error);
+    }
     const image = await createImageBitmap(
       new Blob([new Uint8Array(result.snapshot.bytes)], { type: "image/png" }),
     );
@@ -174,8 +224,9 @@ test("context captures retain every corner of a large selected rectangle", async
     image.close();
     const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
     const colors = new Set<string>();
-    for (let index = 0; index < pixels.length; index += 4)
+    for (let index = 0; index < pixels.length; index += 4) {
       colors.add(`${pixels[index]},${pixels[index + 1]},${pixels[index + 2]}`);
+    }
     return {
       width: canvas.width,
       height: canvas.height,
@@ -213,11 +264,13 @@ test("scrolled output evidence includes the whole output and the current viewpor
     context.drawImage(image, 0, 0);
     image.close();
     const column = context.getImageData(Math.floor(canvas.width / 2), 0, 1, canvas.height).data;
-    const colors = ["220,40,60", "30,180,90", "40,90,220", "240,150,30"];
-    const runs: string[] = [];
+    const colors = new Set(["220,40,60", "30,180,90", "40,90,220", "240,150,30"]);
+    const runs: Array<string> = [];
     for (let i = 0; i < column.length; i += 4) {
       const color = `${column[i]},${column[i + 1]},${column[i + 2]}`;
-      if (colors.includes(color) && runs.at(-1) !== color) runs.push(color);
+      if (colors.has(color) && runs.at(-1) !== color) {
+        runs.push(color);
+      }
     }
     return runs;
   });
