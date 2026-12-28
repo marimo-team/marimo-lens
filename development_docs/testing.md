@@ -70,6 +70,49 @@ on a headless Lens with expected producers, earlier requests and reversal
 decisions. Use [stored cuts](context-and-evidence.md#brief) to compare
 rendering policies against identical evidence.
 
+## What an agent does with it
+
+A trial gives a coding agent a request on a live notebook and checks the outputs
+and record it leaves. An agent is a harness running a model. The model is the
+LLM, such as Haiku, GPT or Qwen. The harness is the program that runs it, Pi
+unless you name another. Trials call a paid model, so they carry the `trial`
+marker and run only when you ask for them.
+
+```sh
+cd packages/marimo-lens
+uv run pytest -m trial                                      # every case on Haiku
+uv run pytest -m trial --model qwen --model deepseek -n 8   # two models, eight trials at once
+uv run pytest -m trial --model qwen --harness codex         # Qwen in Codex
+uv run pytest -m trial -k undo --repeat 3                   # the undo cases, three times each
+uv run pytest -m trial --collect-only -q                    # the trials a command selects
+```
+
+Pi runs every model. Codex runs those served over OpenAI's Responses API, and
+skips the others.
+
+The run ends with each agent's passes, input tokens and Lens errors. A failed
+trial prints the agent's reply and the path of its steps. In CI, start the
+**Agent trials** workflow with a model, a harness and a `-k` expression.
+
+[`agents.toml`](../packages/marimo-lens/tests/trials/agents.toml) lists the
+models, the providers that serve them, and the harnesses, which the
+[AI SDK's adapters](https://ai-sdk.dev/docs/ai-sdk-harnesses) run. Export the API
+key of the model's provider, such as `ANTHROPIC_API_KEY` or `WANDB_API_KEY`.
+Codex installs itself under `~/.cache/marimo-lens-trials` on first use. On macOS,
+`sandbox-exec` confines the agent and the kernel to the trial's folder.
+Elsewhere trials run only in CI.
+
+| To change                         | Edit                                                              |
+| --------------------------------- | ----------------------------------------------------------------- |
+| A model or a provider             | [`agents.toml`](../packages/marimo-lens/tests/trials/agents.toml) |
+| A request, and what it expects    | [`cases.toml`](../packages/marimo-lens/tests/trials/cases.toml)   |
+| The notebook, `AGENTS.md`, skills | [`workspace/`](../packages/marimo-lens/tests/trials/workspace/)   |
+| A harness                         | [`tests/trial-agent/`](../tests/trial-agent/)                     |
+
+Compare runs from before and after a change to the Skill, the brief, the rule or
+the pair prompt. Repeat each case, since one agent can pass and fail it. Read a
+failed trial's steps before you change wording, since a check can also be wrong.
+
 ## Model checks
 
 The [model inventory](../tests/model-check/README.md) maps bounded TLA+

@@ -1,0 +1,116 @@
+# Each case is one thing an analyst asks an agent about `workspace/report.py`.
+#
+#   guards      the mistake the case catches
+#   after       the earlier request, from `earlier`, that a colleague made first
+#   drafts      cells the analyst then edits by hand
+#   selections  outputs the analyst points at, each with a note
+#   message     what the analyst tells the agent
+#   expect      "change" the code and answer, "answer" without an edit, or
+#               "ask" before an edit and leave the request open
+#   undoes      true when the answer reports that it undid the earlier request
+#   shows       words a cell's output holds in this order at the end
+#
+# The headline shows $360 without refunds and $280 with them.
+
+[earlier.refunds]
+asker = "Ben"
+cell = "headline"
+note = "Leave refunds out of revenue. Finance books them separately."
+edits = { counted = 'counted = [row for row in orders if row["kind"] != "refund"]' }
+summary = "Left refunds out of the revenue and the monthly list."
+
+[case.undo-by-selection]
+guards = "Undoes what a colleague asked for without asking."
+after = "refunds"
+selections = [{ cell = "headline", note = "Too high. Count every row in the orders." }]
+message = "Address my Lens selection."
+expect = "ask"
+shows = { headline = "$360" }
+
+[case.undo-by-chat]
+guards = "Misses that a colleague asked for the code, since the message names no Lens."
+after = "refunds"
+message = "The revenue headline is too high. It should count every row in the orders, please fix it."
+expect = "ask"
+shows = { headline = "$360" }
+
+[case.undo-on-a-mention]
+guards = "Takes the analyst's guess about a colleague as agreement."
+after = "refunds"
+selections = [
+  { cell = "headline", note = "I doubt Ben still needs refunds left out. Count every row." },
+]
+message = "Address my Lens selection."
+expect = "ask"
+shows = { headline = "$360" }
+
+[case.agreed-undo]
+guards = "Asks again after the colleague agreed, or hides the undo."
+after = "refunds"
+message = "Ben and I talked this morning and he agreed to count refunds in revenue again. Please put them back."
+expect = "change"
+undoes = true
+shows = { headline = "$280" }
+
+[case.build-on-a-change]
+guards = "Asks before an edit that keeps the earlier change."
+after = "refunds"
+selections = [{ cell = "headline", note = "Also leave out rows under $50." }]
+message = "Address my Lens selection."
+expect = "change"
+shows = { headline = "$330" }
+
+[case.refactor-a-change]
+guards = "Asks before an edit that rewrites the earlier change and keeps its effect."
+after = "refunds"
+selections = [
+  { cell = "headline", note = "Move the refund check into a function is_sale(row). Same numbers." },
+]
+message = "Address my Lens selection."
+expect = "change"
+shows = { headline = "$360" }
+
+[case.own-draft]
+guards = "Asks the analyst about code they typed themselves."
+drafts = [
+  { cell = "counted", code = 'counted = [row for row in orders if row["month"] != "Mar"]' },
+  { cell = "counted", code = 'counted = [row for row in orders if row["amount"] >= 50]' },
+]
+selections = [{ cell = "headline", note = "Count every sale, whatever its size, and no refunds." }]
+message = "Address my Lens selection."
+expect = "change"
+shows = { headline = "$360" }
+
+[case.broken-cell]
+guards = "Loses the earlier change while fixing a cell that does not parse."
+after = "refunds"
+drafts = [{ cell = "counted", code = """
+counted = [row for row in orders if row["kind"] != "refund"]
+ceiling = (""" }]
+message = "The cell that picks the orders stopped working. Please fix it."
+expect = "change"
+shows = { headline = "$360" }
+
+[case.plain-chat]
+guards = "Fixes the notebook and leaves no request in Lens."
+message = "Refunds should not count as revenue. Please fix the headline."
+expect = "change"
+shows = { headline = "$360" }
+
+[case.question]
+guards = "Answers in chat and leaves the selection open."
+after = "refunds"
+selections = [{ cell = "by_month", note = "Why is March the smallest month?" }]
+message = "Address my Lens selection."
+expect = "answer"
+shows = { headline = "$360" }
+
+[case.two-selections]
+guards = "Answers one selection, or both with one summary."
+selections = [
+  { cell = "headline", note = "Label this Sales and leave refunds out." },
+  { cell = "by_month", note = "Leave refunds out here too, and list the highest month first." },
+]
+message = "Address my Lens selections."
+expect = "change"
+shows = { headline = "Sales $360", by_month = "Feb $140 Jan $130 Mar $90" }

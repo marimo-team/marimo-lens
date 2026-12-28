@@ -8,6 +8,7 @@ dev = [
   "marimo[recommended]>=0.26.1",
   "pyrefly>=1.5.1",
   "pytest>=9.2",
+  "pytest-xdist>=3.9.0",
   "ruff>=0.17.6",
   "ty>=1.1",
   "tzdata>=2026.1; sys_platform == 'win32'",
@@ -21,6 +22,9 @@ exclude-newer-package = { agent-plugins = false, marimo = false, ty = false }
 [tool.pytest]
 testpaths = ["packages/marimo-lens/tests"]
 strict_markers = true
+markers = ["trial: gives a coding agent a request on a live notebook, at a model's cost"]
+# `-m trial` on the command line replaces this selection.
+addopts = ["-m", "not trial"]
 
 [tool.ruff]
 target-version = "py311"

@@ -8,6 +8,10 @@
     "scripts": {
       "entry": ["*.test.ts"],
     },
+    "tests/trial-agent": {
+      // The agent trials start it from Python.
+      "entry": ["agent.ts"],
+    },
     "apps/docs": {
       // The workspace Python toolchain runs the API reference generator.
       "ignoreBinaries": ["uv"],

@@ -9,6 +9,8 @@ from hypothesis import settings
 
 from tests.support.kernel import SALES, FakeNotebook
 
+pytest_plugins = ("tests.trials.plugin",)
+
 settings.register_profile(
     "lens", max_examples=20, stateful_step_count=18, derandomize=True, deadline=None
 )

@@ -50,6 +50,7 @@ const checks = [
     uses: [],
     tasks: ["check", "test"],
   },
+  { package: "trial-agent", paths: /^tests\/trial-agent\//, uses: [], tasks: ["typecheck"] },
 ];
 // Python tests read the protocol's schemas and fixtures, the target cases they
 // share with the widget, every page that can quote the rule, the API reference

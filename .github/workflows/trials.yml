@@ -1,0 +1,45 @@
+name: Agent trials
+"on":
+  workflow_dispatch:
+    inputs:
+      model:
+        description: The LLM
+        type: choice
+        options: [haiku, sonnet, gpt, deepseek, qwen, nemotron]
+        default: haiku
+      harness:
+        description: The program that runs it
+        type: choice
+        options: [pi, codex]
+        default: pi
+      cases:
+        description: A pytest -k expression, such as "undo or question". Empty runs every case.
+        default: ""
+      repeat:
+        description: Trials of each case
+        type: number
+        default: 1
+permissions:
+  contents: read
+jobs:
+  trials:
+    name: ${{ inputs.model }} in ${{ inputs.harness }}
+    runs-on: ${{ vars.CI_RUNNER_MEDIUM || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: vp run @marimo-lens/python#build
+      - name: Run the trials
+        working-directory: packages/marimo-lens
+        env:
+          MODEL: ${{ inputs.model }}
+          HARNESS: ${{ inputs.harness }}
+          CASES: ${{ inputs.cases }}
+          REPEAT: ${{ inputs.repeat }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          WANDB_API_KEY: ${{ secrets.WANDB_API_KEY }}
+        run: uv run pytest -m trial --model "$MODEL" --harness "$HARNESS" -k "$CASES" --repeat "$REPEAT" -n 4

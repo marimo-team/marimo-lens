@@ -184,6 +184,8 @@ Unqualified Python paths in this table live in
 Run the owning package's check, test, and build while iterating.
 `pnpm exec vp run check:changed` selects package checks from the Git diff. Run `vp run ready` before handoff. When a change touches code a model in `tests/model-check/` names, update the model with it, as its README describes.
 
+After changing wording an agent reads, such as the skill, brief, rule or pair prompt, compare [agent trials](development_docs/testing.md#what-an-agent-does-with-it) from before and after.
+
 ## Reference
 
 - [Python API](docs/api.md) includes the reference that
