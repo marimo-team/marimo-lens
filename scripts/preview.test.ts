@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { expect, it, onTestFinished } from "vite-plus/test";
 
-import { publish } from "./preview.ts";
+import { expire, publish } from "./preview.ts";
 
 const commit = "a".repeat(40);
 const repo = "marimo-team/marimo-lens";
@@ -24,8 +24,8 @@ function release() {
   const root = mkdtempSync(join(tmpdir(), "marimo-lens-preview-test-"));
   onTestFinished(() => rmSync(root, { force: true, recursive: true }));
   const assets = new Map<string, string>();
-  const comments: Array<string> = [];
-  const state = { exists: false, target: "", notes: "", fail: "", calls: 0 };
+  const comments: Array<{ pull: string; body: string }> = [];
+  const state = { exists: false, target: "", notes: "", fail: "", calls: 0, open: true };
   const github = (...args: Array<string>) => {
     state.calls++;
     const [noun, verb] = args;
@@ -62,12 +62,24 @@ function release() {
       case "release edit":
         state.notes = readFileSync(args[4], "utf8");
         break;
-      case "api --paginate":
-        return comments.join("\n");
+      case "api --paginate": {
+        const text = /contains\("(.*?)"\)/.exec(args[4])?.[1] ?? "";
+        const index = comments.findIndex(
+          ({ pull, body }) => args[2].endsWith(`/issues/${pull}/comments`) && body.includes(text),
+        );
+        return index === -1 ? "" : String(index);
+      }
+      case "api --method":
+        comments[Number(basename(args[3]))].body = args[5].slice("body=".length);
+        break;
+      case `api repos/${repo}/pulls/12`: {
+        const head = state.open ? commit : "";
+        return args[3] === ".state" ? (state.open ? "open" : "closed") : head;
+      }
       case `api repos/${repo}/commits/${commit}/pulls`:
         return "12";
       case "pr comment":
-        comments.push(readFileSync(args[4], "utf8"));
+        comments.push({ pull: args[2], body: args[4] });
         break;
       default:
         throw new Error(`Unexpected gh command: ${args.join(" ")}`);
@@ -80,15 +92,16 @@ function release() {
       assets.set(name, bytes);
     }
   };
-  const upload = (version: string, damaged = false) => {
+  const host = { repo, server, github };
+  const upload = (version: string, { damaged = false, head = commit } = {}) => {
     const dist = join(root, version);
     mkdirSync(dist, { recursive: true });
     for (const [name, bytes] of Object.entries(build(version))) {
       writeFileSync(join(dist, name), damaged && name.endsWith(".whl") ? "truncated" : bytes);
     }
-    return publish(dist, commit, repo, server, github);
+    return publish(dist, head, host);
   };
-  return { assets, comments, state, upload, seed };
+  return { assets, comments, state, upload, seed, expire: () => expire("12", host) };
 }
 
 it("publishes versioned install links and the CI attestation command", () => {
@@ -103,7 +116,7 @@ it("publishes versioned install links and the CI attestation command", () => {
   expect(state.notes).toContain(
     `gh attestation verify ${wheel} -R ${repo} --signer-workflow ${repo}/.github/workflows/ci.yml`,
   );
-  expect(comments[0]).toContain(`uv add "marimo-lens @ ${url}"`);
+  expect(comments[0].body).toContain(`uv add "marimo-lens @ ${url}"`);
   upload("0.2.4.dev9");
   expect(comments).toHaveLength(1);
 });
@@ -169,7 +182,71 @@ it("prunes old interrupted builds and skips announcements outside the window", (
 
 it("rejects transfer damage and final releases before contacting GitHub", () => {
   const { upload, state } = release();
-  expect(() => upload("0.2.4.dev1", true)).toThrow("Archive checksums differ");
+  expect(() => upload("0.2.4.dev1", { damaged: true })).toThrow("Archive checksums differ");
   expect(() => upload("0.2.4")).toThrow("Expected one marimo-lens preview wheel");
   expect(state.calls).toBe(0);
+});
+
+it("replaces a pull request's preview and leaves the other builds and release notes", () => {
+  const { assets, comments, seed, state, upload } = release();
+  for (let i = 1; i <= 30; i++) {
+    seed(`0.2.4.dev${i}`);
+  }
+  seed("0.3.0a13.dev70");
+  const others = [...assets.keys()];
+  upload("0.3.0a12.dev71");
+  // A force push that drops the breaking commit lowers the version.
+  upload("0.2.4a12.dev80");
+  expect([...assets.keys()].toSorted()).toEqual(
+    [...others, ...Object.keys(build("0.2.4a12.dev80"))].toSorted(),
+  );
+  expect(state.notes).toBe("");
+  expect(comments).toHaveLength(1);
+  expect(comments[0].pull).toBe("12");
+  expect(comments[0].body).toContain("marimo_lens-0.2.4a12.dev80-py3-none-any.whl");
+
+  const current = comments[0].body;
+  upload("0.3.0a12.dev75");
+  upload("0.3.0a12.dev90", { head: "b".repeat(40) });
+  expect(comments[0].body).toBe(current);
+  expect(assets.size).toBe(others.length + 3);
+});
+
+it("expires a closed pull request's preview until the main build takes over its comment", () => {
+  const { assets, comments, expire, seed, state, upload } = release();
+  seed("0.3.0a13.dev70");
+  seed("0.2.4.dev9");
+  const others = [...assets.keys()];
+  upload("0.3.0a12.dev71");
+  expire();
+  expect(assets.size).toBe(others.length + 3);
+
+  state.open = false;
+  expire();
+  expect([...assets.keys()]).toEqual(others);
+  expect(comments[0].body).toContain("expired");
+  upload("0.3.0a12.dev72");
+  expect([...assets.keys()]).toEqual(others);
+
+  upload("0.2.4.dev10");
+  expire();
+  expect(comments).toHaveLength(1);
+  expect(comments[0].body).toContain("marimo_lens-0.2.4.dev10-py3-none-any.whl");
+});
+
+it("keeps the install link of a main build that publishes before the preview expires", () => {
+  const { assets, comments, expire, state, upload } = release();
+  upload("0.3.0a12.dev71");
+  state.open = false;
+  upload("0.2.4.dev10");
+  expire();
+  expect([...assets.keys()].toSorted()).toEqual(Object.keys(build("0.2.4.dev10")).toSorted());
+  expect(comments).toHaveLength(1);
+  expect(comments[0].body).toContain("marimo_lens-0.2.4.dev10-py3-none-any.whl");
+});
+
+it("has nothing to expire before the first preview release", () => {
+  const { expire, state } = release();
+  state.open = false;
+  expect(expire()).toBe("Pull request 12 has no preview.");
 });

@@ -31,13 +31,21 @@ function version(args: Array<string>) {
       ),
     });
   }
-  const [action, value] = args;
-  if (action === "set" && args.length === 2 && /^\d+\.\d+\.\d+(?:\.dev\d+)?$/.test(value)) {
+  const [action, value, ...build] = args;
+  if (
+    action === "set" &&
+    args.length === 2 &&
+    /^\d+\.\d+\.\d+(?:(?:a\d+)?\.dev\d+)?$/.test(value)
+  ) {
     read("uv", "version", "--package", "marimo-lens", "--no-sync", value);
     read("uv", "lock");
     return;
   }
-  if (action === "preview" && args.length === 2 && /^[0-9a-f]{40}$/.test(value)) {
+  if (
+    action === "preview" &&
+    /^[0-9a-f]{40}$/.test(value) &&
+    (build.length === 0 || (build.length === 2 && build.every((part) => /^[1-9]\d*$/.test(part))))
+  ) {
     // A later tag on the build commit must preserve its preview version.
     const tags = read("git", "tag", "--merged", `${value}^`, "--list", "v*", "--sort=-v:refname");
     const base = tags.split("\n").find((tag) => /^v\d+\.\d+\.\d+$/.test(tag));
@@ -46,10 +54,16 @@ function version(args: Array<string>) {
     }
     const range = `${base}..${value}`;
     const breaking = read("git", "log", "-1", "--format=%H", "-E", ...breakingMarks, range) !== "";
-    const count = read("git", "rev-list", "--count", range);
-    return `${nextVersion(base, breaking)}.dev${count}`;
+    const next = nextVersion(base, breaking);
+    if (build.length > 0) {
+      const [pull, run] = build;
+      return `${next}a${pull}.dev${run}`;
+    }
+    return `${next}.dev${read("git", "rev-list", "--count", range)}`;
   }
-  throw new Error("Usage: node scripts/version.ts [set VERSION | preview COMMIT]");
+  throw new Error(
+    "Usage: node scripts/version.ts [set VERSION | preview COMMIT [PULL_REQUEST RUN]]",
+  );
 }
 
 if (import.meta.main) {

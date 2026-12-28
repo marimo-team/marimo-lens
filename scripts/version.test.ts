@@ -48,8 +48,12 @@ it.layer(NodeServices.layer)("release version", (it) => {
       expect(yield* version()).toBe('{"version":"1.2.3"}');
       yield* version("set", "1.3.0");
       expect(yield* version()).toBe('{"version":"1.3.0"}');
+      yield* version("set", "1.3.0a12.dev71");
+      expect(yield* version()).toBe('{"version":"1.3.0a12.dev71"}');
       yield* run("uv", ["lock", "--check"], root);
-      expect(yield* fs.readFileString(path.join(root, "uv.lock"))).toContain('version = "1.3.0"');
+      expect(yield* fs.readFileString(path.join(root, "uv.lock"))).toContain(
+        'version = "1.3.0a12.dev71"',
+      );
     }),
   );
 
@@ -68,6 +72,7 @@ it.layer(NodeServices.layer)("release version", (it) => {
       const next = yield* commit();
       expect(yield* version("preview", first)).toBe("2.1.10.dev1");
       expect(yield* version("preview", next)).toBe("2.1.10.dev2");
+      expect(yield* version("preview", next, "12", "71")).toBe("2.1.10a12.dev71");
       yield* git("tag", "v2.1.10");
       expect(yield* version("preview", next)).toBe("2.1.10.dev2");
       expect(yield* version("preview", yield* commit())).toBe("2.1.11.dev1");

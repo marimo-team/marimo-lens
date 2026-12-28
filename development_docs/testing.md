@@ -259,4 +259,4 @@ tests in three shards on Linux and Windows.
 
 The `required` job requires success from every selected job. A skipped job
 passes when its paths did not change. On `main`, it also gates the Pages
-deployment and the [rolling preview](release.md#rolling-previews).
+deployment and the [previews](release.md#previews).
