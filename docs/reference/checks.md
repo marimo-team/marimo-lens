@@ -1,94 +1,58 @@
 ---
 title: Checks
-description: The LV, LT, and LR rules that Lens.check() runs, the LR rules that python -m marimo_lens check runs on notebook files, and their severities.
+description: The rules that lens.check() and marimo-lens check apply to open selections, custom targets and the request record.
 ---
 
 # Checks
 
-`lens.check()` and `mounted.check()` test the evidence that an agent and the
-analyst rely on against the notebook now. Each finding is a `Diagnostic`, shaped
-like a [marimo lint](https://docs.marimo.io/guides/lint_rules/) diagnostic:
+`lens.check()` compares open selections, custom targets and the request record
+with the notebook as it is now. An empty list means that nothing needs attention.
 
 ```python
-import marimo._code_mode as cm
 import marimo_lens
 
-mounted = marimo_lens.agent.connect(cm.get_context())
-for diagnostic in mounted.check():
-    print(diagnostic["code"], diagnostic["severity"], diagnostic["message"])
+lens = marimo_lens.connect()
+for diagnostic in lens.check():
+    print(diagnostic["code"], diagnostic["message"])
 ```
 
 ```text
-LV003 info S1 was selected before cell `Hbol` (revenue_chart) changed, so its note and image describe the earlier output.
+LV003 S1 was selected before cell `Hbol` (revenue_chart) changed, so its note and image describe the earlier output.
 ```
 
-Every Lens runs the `LV` and `LT` rules. A Lens built with `record` also runs
-the `LR` rules on its record. An empty list means every check passed. Run
-`check()` during a code-mode call, where marimo's notebook document lets Lens
-tell a deleted cell from a cell whose code does not parse.
+Each result has a `code`, `name`, `severity` and `message`, and the `cellId` and
+`requestId` it concerns, or `None`. Warnings come first.
 
-## `Diagnostic`
+To check the record of a notebook file, for example in CI, run
+[`marimo-lens check`](./cli#check).
 
-| Key         | Type                    | Meaning                                                                  |
-| ----------- | ----------------------- | ------------------------------------------------------------------------ |
-| `code`      | `str`                   | The rule code, such as `LV001`.                                          |
-| `name`      | `str`                   | The rule name, such as `stale-output`.                                   |
-| `severity`  | `"warning"` \| `"info"` | `warning` when evidence is wrong, `info` when it is older or incomplete. |
-| `message`   | `str`                   | One sentence naming the selection, request, and cell.                    |
-| `cellId`    | `str \| None`           | The current cell the finding is about.                                   |
-| `requestId` | `str \| None`           | The selection or recorded request it is about.                           |
+## Selections
 
-`check()` returns warnings first. The rows are JSON-safe, so
-`pl.DataFrame(mounted.check())` works.
+| Code    | Name                     | Severity | Meaning                                                 |
+| ------- | ------------------------ | -------- | ------------------------------------------------------- |
+| `LV001` | `stale-output`           | warning  | The selected output comes from a stale cell.            |
+| `LV002` | `failed-output`          | warning  | The cell behind the selected output failed.             |
+| `LV003` | `changed-since-selected` | info     | The code behind the output changed after the selection. |
+| `LV004` | `mark-not-shown`         | warning  | An agent's mark cannot show on its output.              |
 
-## Rules
+## Custom targets
 
-| Code    | Name                     | Severity | Finds                                                                             |
-| ------- | ------------------------ | -------- | --------------------------------------------------------------------------------- |
-| `LV001` | `stale-output`           | warning  | An open selection shows the output of a stale cell.                               |
-| `LV002` | `failed-output`          | warning  | An open selection shows the output of a cell whose last run failed.               |
-| `LV003` | `changed-since-selected` | info     | A producing cell's code changed after the selection opened.                       |
-| `LT001` | `missing-source-cell`    | warning  | A DOM target's published source names a cell that is not in the notebook.         |
-| `LT002` | `undefined-source`       | warning  | A source's value selector starts with a name its cell does not define.            |
-| `LR001` | `unreadable-record-line` | warning  | The [request record](../data-and-trust#request-record) holds unreadable lines.    |
-| `LR002` | `missing-code`           | info     | The record kept no code for a change, so its status is unknown.                   |
-| `LR003` | `lost-cell`              | info     | A cell that a recorded request changed or pointed at is gone.                     |
-| `LR004` | `missing-image`          | info     | The record no longer holds an image that a recorded selection names.              |
-| `LR005` | `unreadable-record`      | warning  | Lens could not read the record file, so no recorded request was checked.          |
-| `LR006` | `partial-record`         | info     | The record is larger than one read covers, so its oldest requests went unchecked. |
-| `LR007` | `undone-change`          | info     | A recorded change no longer holds in its cell. The message names what undid it.   |
+| Code    | Name                  | Severity | Meaning                                                |
+| ------- | --------------------- | -------- | ------------------------------------------------------ |
+| `LT001` | `missing-source-cell` | warning  | A target names a cell that the notebook does not have. |
+| `LT002` | `undefined-source`    | warning  | A target names a value that its cell does not define.  |
 
-`LV` rules check whether what the analyst sees matches the current code.
-`LV003` is expected after an agent edits the producing cell: the note and
-image describe the output before the edit. The brief lists `LV003` and `LT`
-findings for the current selection.
+## Request record
 
-`LT` rules check what a [custom target](../custom-targets#publish-notebook-sources)
-publishes. A value selector is descriptive, so `LT002` checks it only when it
-starts with a Python name, as in `summary.revenue`, and only for a cell that
-parses.
-
-`LR` rules check the record of a Lens built with `record` against the
-notebook. `LR003` counts a traced cell
-as gone only when the snapshot shows that the cell is absent. `LR007` names a
-change that a later request or an edit not yet in the record undid, such as a refactor
-that dropped an earlier fix. `context.history()` lists the statements it lost. Lens reads the newest 16 MiB
-of the record, so `LR006` names a record that grew past that.
-
-## Check a notebook file
-
-Run the `LR` rules on notebook files and their file records without a kernel,
-for example in CI:
-
-```bash
-python -m marimo_lens check analysis.py
-```
-
-```text
-analysis.py: LR001 unreadable-record-line [warning] The record holds 1 line Lens cannot read: a fragment of an interrupted write, an edit, or a newer schema.
-```
-
-The command loads each file as a new kernel would and follows recorded cells
-by their code. Pass `--json` for one JSON object per line. It exits with `1`
-when it finds a warning, such as `LR005` for a record it cannot read, and `2`
-when marimo cannot load a file. A notebook with no record passes.
+| Code    | Name                     | Severity | Meaning                                                                              |
+| ------- | ------------------------ | -------- | ------------------------------------------------------------------------------------ |
+| `LR001` | `unreadable-record-line` | warning  | The [record](./record) has lines that Lens cannot read.                              |
+| `LR002` | `missing-code`           | info     | The record has no code for a change, so its status is unknown.                       |
+| `LR003` | `lost-cell`              | info     | A cell from an earlier request is gone.                                              |
+| `LR004` | `missing-image`          | info     | The image of an earlier selection is gone.                                           |
+| `LR005` | `unreadable-record`      | warning  | Lens could not read the record at all.                                               |
+| `LR006` | `partial-record`         | info     | The record is larger than 16 MiB, so the oldest lines were skipped.                  |
+| `LR007` | `lost-change`            | info     | An earlier change was removed or rewritten.                                          |
+| `LR008` | `unasked-reversal`       | warning  | An edit undid a change that the [rule](../agents#respect-earlier-requests) protects. |
+| `LR009` | `conflicting-standing`   | warning  | Two answers disagree on whether a request is still wanted.                           |
+| `LR010` | `edited-change`          | warning  | An edit touched a protected change. Read both versions to judge it.                  |

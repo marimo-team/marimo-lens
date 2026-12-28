@@ -1,115 +1,83 @@
 ---
 title: HTML attributes
-description: Every data-marimo-lens-* attribute, where it goes, its bounds, and how attributes decide target precedence and identity.
+description: Every data-marimo-lens-* attribute, where it goes, what it means and how Lens matches targets, sources, parts and views.
 ---
 
 # HTML attributes
 
-Lens reads `data-marimo-lens-*` attributes from the document that displays a
-`Lens` instance. They declare targets, name them, publish notebook sources for
-composed views, and choose image context. [Custom targets](../custom-targets)
-shows them in use.
+Every name on this page starts with `data-marimo-lens-`, so `target` stands for
+`data-marimo-lens-target`. [Custom targets](../custom-targets) shows the common
+ones at work.
 
-## Attributes
+## Targets
 
-| Attribute                         | Put it on                             | Meaning                                                                                                                                | Bound                                                                                                     |
-| --------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `data-marimo-lens-target`         | Any authored element                  | Makes the element a selectable target, with or without notebook inputs.                                                                | None                                                                                                      |
-| `data-marimo-lens-scope`          | A container                           | CSS selector for preferred grouping roots. A click inside selects the nearest matching root, or the nearest rendered block otherwise.  | None                                                                                                      |
-| `data-marimo-lens-label`          | A target root, or inside an output    | Display name shown by the target indicator and captured as `description.label`.                                                        | 256 code units                                                                                            |
-| `data-marimo-lens-detail`         | Same element as the label             | Secondary text. Captured only alongside a label.                                                                                       | 512 code units                                                                                            |
-| `data-marimo-lens-render-source`  | A target root                         | JSON object with required `path` and optional `line`, `column`, and `symbol`. Carried as evidence and never opened.                    | `path` 1,024, `symbol` 256 code units, positive safe integers                                             |
-| `data-marimo-lens-media`          | A target root                         | JSON object naming the file the target shows part of: required `path`, optional `page` from 1, and optional `start` and `end` seconds. | `path` 1,024 code units, `page` positive safe integer, times nonnegative seconds with `end` after `start` |
-| `data-marimo-lens-context`        | The target or an ancestor             | Preferred container for selection-image capture. Must belong to the same document.                                                     | None                                                                                                      |
-| `data-marimo-lens-cell-id`        | A source element, which can be hidden | One resolved producing cell ID.                                                                                                        | 128 code units                                                                                            |
-| `data-marimo-lens-selector`       | The same element as `cell-id`         | Optional symbolic value selector from that cell. Descriptive evidence that Lens never evaluates.                                       | 4,096 code units, nonempty when present                                                                   |
-| `data-marimo-lens-inputs`         | A composed region                     | Whitespace-separated IDs of source elements in the same document. Declares the region's complete input set.                            | 64 sources per target                                                                                     |
-| `data-marimo-lens-output-cell-id` | Custom output DOM                     | Exposes a canonical notebook output rendered by the host.                                                                              | 128 code units                                                                                            |
+| Attribute       | Set it on                | Value                                                                                         |
+| --------------- | ------------------------ | --------------------------------------------------------------------------------------------- |
+| `target`        | An element               | None. Makes the element selectable on its own.                                                |
+| `scope`         | A container              | CSS selector for the elements to select inside it. A click elsewhere picks the nearest block. |
+| `label`         | A target or cell output  | Name shown while pointing, up to 256 characters.                                              |
+| `detail`        | The element with `label` | Second line under the label, up to 512 characters.                                            |
+| `context`       | A target or its ancestor | None. Keeps the captured image inside this element.                                           |
+| `render-source` | A target                 | JSON with a `path` and optional `line`, `column` and `symbol` of the code that draws it.      |
+| `media`         | A target                 | JSON with a `path` and optional `page`, or `start` and `end` in seconds.                      |
 
-Bounds are UTF-16 code units. Most characters use one unit, and characters
-outside the Basic Multilingual Plane, including many emoji, use two. Lens
-renders labels and details as bounded plain text. Malformed render-source or
-media JSON is omitted while valid labels and notebook inputs remain available.
+Give each target a unique `id` that stays the same across runs. Labels show as
+plain text. Lens passes the paths on as evidence and never opens them.
 
-A target over part of a document or a video names that part with
-`data-marimo-lens-media`, so a selection records the page or the moment
-alongside its notebook sources:
+When targets overlap, a click picks the output of a cell first, then the nearest
+`target` or `inputs` element, then the innermost match of `dom_selector`.
+
+## Sources
+
+| Attribute        | Set it on                            | Value                                                            |
+| ---------------- | ------------------------------------ | ---------------------------------------------------------------- |
+| `output-cell-id` | An element showing a cell's output   | The ID of that cell.                                             |
+| `cell-id`        | An element showing a value           | The ID of the cell that defines it. The element can be hidden.   |
+| `selector`       | The element with `cell-id`           | The value it shows, such as `summary.revenue`. Never evaluated.  |
+| `inputs`         | An element drawn from several values | The `id` of each value's element, separated by spaces, up to 64. |
+
+List every value in `inputs`. If one is missing or appears twice, Lens treats
+the element as unavailable. Cell code and dependencies come from the notebook.
+
+## Parts
+
+Name the parts of an output so that Lens can tell whether two requests are about
+the same thing:
 
 ```html
-<div
-  data-marimo-lens-target
-  data-marimo-lens-label="Revenue chart"
-  data-marimo-lens-media='{"path":"report.pdf","page":2}'
-></div>
-<div
-  data-marimo-lens-target
-  data-marimo-lens-label="Moving point"
-  data-marimo-lens-media='{"path":"animation.mp4","start":3.2,"end":4}'
-></div>
+<figure data-marimo-lens-output="revenue">
+  <span data-marimo-lens-part="2012">2012</span>
+</figure>
 ```
 
-## Target precedence
+| Attribute | Value                                                                   |
+| --------- | ----------------------------------------------------------------------- |
+| `output`  | Name of one chart or table, when a cell draws several.                  |
+| `part`    | Name of a part of it, such as a bar. Repeat it wherever the part shows. |
 
-When a click or keyboard focus could belong to several candidates, Lens picks
-the target in this order:
+Two requests on the same names are on the `same-part`, and on different names on
+an `other-part`. When only one of them has a name, the relation is `uncertain`.
+Without names, Lens compares the values shown.
 
-1. Native notebook outputs and regions with resolved source metadata take
-   precedence over broad picking through `data-marimo-lens-scope`.
-2. Regions marked with `data-marimo-lens-target` or `data-marimo-lens-inputs`
-   have equal priority. When nested, the region nearest the clicked element
-   wins.
-3. Both take precedence over elements marked only with
-   `data-marimo-lens-cell-id`.
-4. A configured root, whether declared or matched by `dom_selector`, takes
-   precedence over notebook outputs nested inside it. Outputs outside it remain
-   separate targets.
-5. When several `dom_selector` matches nest, the innermost match under the
-   pointer wins. A declared region wins over `dom_selector` matches nested
-   inside it, and its descendants are not separate targets.
-6. Native output subtrees are opaque to broad picking. Unresolved source
-   declarations remain unavailable, and hidden source elements are not
-   themselves selectable.
+## Views
 
-## Source resolution
+Set these on the element that holds the Lens widget, or on `<html>`:
 
-- A source element declares one complete notebook input through
-  `data-marimo-lens-cell-id` and an optional `data-marimo-lens-selector`.
-- A container without its own declaration collects its nested source elements.
-  Source elements are opaque during collection, so renderer internals do not
-  add unrelated dependencies.
-- An explicit `data-marimo-lens-inputs` list declares the complete input set.
-- Input IDs must be unique and resolve to elements with bound cell IDs.
-  Missing, ambiguous, empty, or chained references make the target unavailable.
-- Lens derives code, graph dependencies, and controls from the resolved cell
-  IDs in the active runtime. Labels and rendering references never establish a
-  notebook connection.
+| Attribute | Value                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------ |
+| `view`    | A name for this page that stays the same across reloads.                                         |
+| `content` | CSS selector for the one element that Lens stays within.                                         |
+| `pick`    | CSS selector for targets, in place of the `dom_selector` setting. `*` makes everything a target. |
+| `source`  | A name for the notebook, when a page shows several. Set it on each notebook's content too.       |
 
-## Identity
+A page shows one Lens bar. To show one for each notebook, put them in separate
+frames. Unmount the widget before you change these attributes.
 
-A DOM target is identified by its owning document ID and path, an exact CSS
-selector, and its notebook sources. The exact selector is a unique authored
-element ID when available. Otherwise Lens assigns a locator owned by that
-element.
+A selection shows on pages with the same `view` and `source`. Without a `view`,
+Lens goes by the page's path.
 
-| Change                                                      | Effect on existing selections                                                  |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Label, detail, or rendering reference                       | Identity preserved. Future selections capture the new value.                   |
-| Element replaced with the same unique ID and sources        | The selection reattaches.                                                      |
-| Element ID changed, duplicated, or unkeyed element replaced | Target unavailable.                                                            |
-| Value selector or producing cells changed                   | Target unavailable.                                                            |
-| Root no longer matches `dom_selector`                       | Target unavailable.                                                            |
-| Full document replacement                                   | New document identity. Older selections stay Open with **Target unavailable**. |
+## Shadow DOM and frames
 
-Notebook targets reconnect whenever the same cell ID renders again in the same
-document. A hidden output or one with no rendered dimensions is unavailable
-until it becomes visible.
-
-## `dom_selector`
-
-`Lens(dom_selector=...)` adds configured targets from an existing CSS selector.
-The string is stripped, must be nonblank, and accepts at most 1,024 UTF-16 code
-units. It matches elements in the Lens document's light DOM. Elements inside a
-shadow root or another document cannot be matched directly, so select their
-light-DOM host when that host should own the selection. The browser reports
-invalid CSS syntax when the view mounts. See [`Lens`](../api#lens) for the
-constructor contract.
+`dom_selector` matches elements outside shadow roots. Select a web component
+through its host element. Lens reads open shadow roots and frames from the same
+website inside a target, and cannot see into others.

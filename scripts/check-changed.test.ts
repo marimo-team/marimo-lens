@@ -143,6 +143,7 @@ it.layer(NodeServices.layer)("changed package checks", (it) => {
       ];
       expect(yield* selectedTasks("docs/agents.md")).toEqual(documentation);
       expect(yield* selectedTasks("development_docs/testing.md")).toEqual(documentation);
+      expect(yield* selectedTasks("apps/docs/api.py")).toEqual(documentation);
       expect(yield* selectedTasks("README.md")).toEqual(documentation.slice(1));
       expect(
         yield* selectedTasks("packages/widget/src/notebook/document-identity.cases.json"),

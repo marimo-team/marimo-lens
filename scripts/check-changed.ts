@@ -44,12 +44,14 @@ const checks = [
   { package: "scripts", paths: /^scripts\//, uses: [], tasks: ["typecheck", "test"] },
 ];
 // Python tests read the protocol's schemas and fixtures, the target cases they
-// share with the widget, and every page that can quote the rule.
+// share with the widget, every page that can quote the rule, and the API
+// reference its generator writes.
 const python =
   /^(packages\/(marimo-lens|protocol)|development_docs|docs|examples|skills|tests\/host-protocol)\//;
 const pythonFiles = new Set([
   ".python-version",
   "README.md",
+  "apps/docs/api.py",
   "packages/widget/src/notebook/document-identity.cases.json",
   "pyproject.toml",
   "uv.lock",

@@ -1,123 +1,105 @@
 ---
 title: Errors and limits
-description: Lens error codes, recovery actions, argument failures, and resource bounds.
+description: Lens error codes, recovery actions, argument rules, and resource limits.
 ---
 
 # Errors and limits
 
-Expected operation failures raise `LensError`. Its `code` attribute is stable
-for programmatic recovery, and the error text starts with the same code. Its
-`revision` attribute contains the current selection-state revision when a Lens
-instance was available.
+A [`LensError`](../api#lenserror) carries a `code`. Find it here with its fix. An
+argument of the wrong type or value raises `TypeError` or `ValueError`.
 
-Invalid Python argument types raise `TypeError`. Invalid values and bounds
-raise `ValueError` before an operation begins. Agent Plugin discovery can raise
-`agent_plugins.AgentPluginError` when the installed resource bundle is missing
-or malformed.
+## Error codes
 
-## `LensError` codes
+| Code                      | What to do                                                                                   |
+| ------------------------- | -------------------------------------------------------------------------------------------- |
+| `lens_unavailable`        | Run the cell that imports marimo or [mount Lens](../api#mount).                              |
+| `lens_cell_exists`        | Keep a single agent-managed mount cell.                                                      |
+| `settings_invalid`        | Fix the named [setting](../api#settings) and mount again.                                    |
+| `lens_closed`             | Reconnect with `connect()`.                                                                  |
+| `revision_conflict`       | Reread the brief and check the latest selection.                                             |
+| `selection_not_found`     | Check `lens.requests` for open selections.                                                   |
+| `mark_not_found`          | Check `lens.marks` for current marks.                                                        |
+| `request_not_found`       | Use a current opening or an unambiguous recorded request ID.                                 |
+| `request_limit_reached`   | Resolve an open chat request first.                                                          |
+| `mark_is_request`         | Resolve the selection request instead of removing its mark.                                  |
+| `comment_limit_reached`   | Put further details in the summary.                                                          |
+| `mark_exists`             | Comment on the existing mark.                                                                |
+| `mark_unavailable`        | Check the browser's placement error before revealing the mark.                               |
+| `mark_limit_reached`      | Remove read agent marks or resolve answered requests.                                        |
+| `mark_context_limit`      | Shorten agent text to leave room for analyst selections.                                     |
+| `mark_not_request`        | Reveal the agent mark to show it.                                                            |
+| `selection_read_only`     | Replace an agent mark with `unmark()` and `mark()`.                                          |
+| `selection_context_limit` | Shorten notes or remove unused selections.                                                   |
+| `unasked_reversal`        | Restore the earlier change or [ask before reversing it](../agents#respect-earlier-requests). |
+| `undoes_mismatch`         | Name only earlier requests whose changes you reversed.                                       |
+| `record_full`             | Save the notebook or make the record folder writable.                                        |
+| `runtime_unavailable`     | Retry when marimo can read the cells.                                                        |
+| `cell_not_found`          | Pass a current cell ID or the request object.                                                |
+| `browser_unavailable`     | Display Lens in an active browser.                                                           |
+| `capture_pending`         | Repeat `cell_image()` in the next kernel call.                                               |
+| `capture_busy`            | Finish the pending capture first.                                                            |
+| `view_ambiguous`          | Pass the request or a unique view name as `view=`.                                           |
+| `view_unavailable`        | Reopen the requested view or select a listed view.                                           |
+| `capture_timeout`         | Retry with the same `view=`. Lens now prefers views that answered.                           |
+| `output_unavailable`      | Run the cell and wait for the output.                                                        |
+| `capture_failed`          | Check browser errors and verify with code and data.                                          |
 
-| Code                    | Cause                                                                                        | Recovery                                                                       |
-| ----------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `lens_unavailable`      | No live Lens matches the requested identity.                                                 | Retry `connect()` without identity, then mount Lens when none is available.    |
-| `lens_ambiguous`        | Several candidates exist with no unique browser-ready Lens.                                  | Inspect `discover()` handles and reconnect with the intended identity.         |
-| `lens_cell_exists`      | `add_lens_cell()` got a `record` that differs from the existing agent-managed cell's record. | Omit `record` to reuse the cell, or edit the cell to change its record.        |
-| `lens_closed`           | The owning Lens instance closed.                                                             | Mount and connect to a new Lens.                                               |
-| `revision_conflict`     | Selection state changed after the caller captured context.                                   | Stop owned activity, read a fresh context, and reassess the work.              |
-| `selection_not_found`   | A referenced selection is no longer Open.                                                    | Read current selections and keep unrelated work unchanged.                     |
-| `request_not_found`     | `resolve()` named a request that is not open.                                                | Read `references["selections"]` and `references["chatRequests"]` again.        |
-| `request_limit_reached` | 16 chat requests are open, or they name too many cells.                                      | Resolve an open chat request before opening another.                           |
-| `record_off`            | `context.history()` ran on a Lens that keeps no record.                                      | Check `record` first. Construct `Lens(record=True)` to keep resolved requests. |
-| `record_full`           | The record holds 256 unwritten requests.                                                     | Save the notebook or make its folder writable, then resolve again.             |
-| `runtime_unavailable`   | Lens cannot inspect the active marimo runtime.                                               | Keep selections Open and restore live-kernel access.                           |
-| `cell_not_found`        | The current graph has no requested cell ID.                                                  | Read fresh graph state and choose a current graph member.                      |
-| `browser_unavailable`   | No displayed Lens view can perform cell-output capture.                                      | Render Lens in an active browser document and retry.                           |
-| `capture_busy`          | The single capture slot is waiting for another cell.                                         | Poll the existing cell request before starting another.                        |
-| `capture_timeout`       | Output capture did not finish before its deadline.                                           | Confirm the browser view remains active, then start a fresh capture.           |
-| `output_unavailable`    | The cell has no stable rendered output to capture.                                           | Run the cell and wait for its output before retrying.                          |
-| `capture_failed`        | Browser transport, rasterization, or PNG validation failed.                                  | Inspect browser errors and use code, data, and text context for verification.  |
+## Browser errors
 
-Presentation methods validate their Python inputs and addresses before sending
-events. Activity, reveal, and resolution-receipt delivery is best effort, so a
-successful return does not prove that a browser completed the visual
-presentation.
+The browser reports these when Lens refuses a change. Nothing is lost.
 
-## Argument rules
+| Code                         | Cause                                                              |
+| ---------------------------- | ------------------------------------------------------------------ |
+| `agents_unavailable`         | This Lens cannot send requests to agents.                          |
+| `selection_limit_reached`    | 64 marks are already open.                                         |
+| `invalid_image`              | The image arrived with invalid metadata.                           |
+| `invalid_png`                | The image is not a complete PNG.                                   |
+| `image_metadata_mismatch`    | The width, height or SHA-256 does not match the PNG.               |
+| `image_too_large`            | The image is over 8 MiB.                                           |
+| `image_dimensions_exceeded`  | The image is over 2,048 pixels per edge or 4 megapixels.           |
+| `image_store_full`           | The images of open selections would pass 64 MiB.                   |
+| `image_not_found`            | No open selection or recorded request has this image.              |
+| `selection_identity_changed` | An update changed the label, target, description or creation time. |
+| `selection_capture_changed`  | An update moved a mark and kept its old image.                     |
+| `selection_label_conflict`   | An open selection already has the label of the reopened one.       |
+| `selection_already_open`     | The selection to reopen is already open.                           |
+| `resolution_not_found`       | The record has no selection to reopen.                             |
 
-- A `SelectionReference` passed to activity or reveal requires its captured
-  `expected_revision`.
-- A cell ID passed to activity or reveal can omit `expected_revision` and must
-  identify a current graph member.
-- `resolve()` requires at least one and at most 80 unique request IDs:
-  selection IDs and chat request IDs.
-- `open_request()` requires a nonblank note and at most 16 unique cells, named
-  by ID or cell reference.
-- Optional labels, messages, and summaries trim edge whitespace. A
-  whitespace-only value becomes `None`.
-- `duration_ms` is an integer from 1 through 300,000, or `None` to hold until
-  dismissal or replacement. Reveal durations apply to the entire sequence.
-- `reveal()` accepts 1–16 steps. Each step supplies a `target` and optional
-  `label` and `message`. Selection steps share one `expected_revision`.
-- `record` is `True`, `False`, `None`, a `RecordOptions` dict, or a `Record`.
-  A dict accepts the keys `keep`, `images`, and `history`. `keep` is
-  `"notebook"` or `"session"`, and `images` and `history` are bools.
-- `dom_selector` must be nonblank valid Unicode. Browser selector parsing can
-  still reject invalid CSS syntax after Lens mounts.
+## Limits
 
-## Resource limits
+| Resource                              | Limit                                                                                          |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Open marks (analyst + agents)         | 64 total, at most 32 by agents                                                                 |
+| Comments per mark                     | 32, each at most 4,000 UTF-16 code units                                                       |
+| Author name                           | 64 UTF-16 code units                                                                           |
+| Selection note                        | 4,000 UTF-16 code units                                                                        |
+| Cell ID or selection ID               | 128 UTF-16 code units                                                                          |
+| Configured or exact DOM selector      | 1,024 UTF-16 code units                                                                        |
+| Producing cell IDs per DOM target     | 64                                                                                             |
+| Reveal label                          | 40 UTF-16 code units                                                                           |
+| Resolution summary                    | 240 UTF-16 code units                                                                          |
+| Reveal message                        | 1,000 UTF-16 code units                                                                        |
+| Timed reveal                          | 1 to 300,000 milliseconds                                                                      |
+| Open chat requests                    | 16, naming at most 16 cells each                                                               |
+| Unread receipts shown                 | Newest 16                                                                                      |
+| Requests in the sheet                 | Up to 100 read and 100 interrupted requests within 96,000 bytes                                |
+| In-memory record                      | 1,024 lines within 64 MiB (oldest evicted first)                                               |
+| Unwritten record lines                | 256 lines within 64 MiB (then `resolve()` raises `record_full`)                                |
+| Open-mark state                       | 56,000 UTF-8 bytes of compact JSON total, agent writes leaving 16,000 for the analyst          |
+| Message to an agent                   | 8 requests and 32,768 UTF-8 bytes of JSON (notes cut to 1,000 UTF-16 code units, 8 cells each) |
+| Standalone text                       | 64,000 characters                                                                              |
+| Brief                                 | 4,000 characters (1,000-character note, at most 8 earlier and 8 other requests)                |
+| Request history rows                  | Newest 256 requests, at most 8 added and 8 removed statements per change                       |
+| Retained cell source                  | 24,000 characters shared across relevant cells                                                 |
+| Cells in a notebook snapshot          | 1,000 (requested cells and upstream cells first)                                               |
+| Cells in standalone text              | 64                                                                                             |
+| Reported omitted cell IDs             | 16 plus exact omitted count                                                                    |
+| Controls in standalone text           | 16                                                                                             |
+| One PNG                               | 8 MiB, 2,048 pixels per edge, 4 megapixels                                                     |
+| Stored selection-image bytes per Lens | 64 MiB                                                                                         |
+| Changed cells per record line         | 64                                                                                             |
+| Code text in the record               | 262,144 characters per text (longer texts omitted), 4 MiB per line                             |
+| Record read                           | Last 16 MiB of each record file                                                                |
 
-| Resource                               | Limit                                                                                    |
-| -------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Open selections                        | 64                                                                                       |
-| Selection note                         | 4,000 UTF-16 code units                                                                  |
-| Cell ID or selection ID                | 128 UTF-16 code units                                                                    |
-| Configured or exact DOM selector       | 1,024 UTF-16 code units                                                                  |
-| Producing cell IDs per DOM target      | 64                                                                                       |
-| Activity or reveal label               | 40 UTF-16 code units                                                                     |
-| Activity message or resolution summary | 240 UTF-16 code units                                                                    |
-| Reveal message                         | 1,000 UTF-16 code units                                                                  |
-| Timed activity or reveal               | 1 to 300,000 milliseconds                                                                |
-| Open chat requests                     | 16, naming at most 16 cells each                                                         |
-| Requests per `resolve()` call          | 80 unique IDs                                                                            |
-| Synchronized Open state                | 48,000 UTF-8 bytes                                                                       |
-| History                                | The newest 100 resolved requests within 96,000 UTF-8 bytes                               |
-| In-memory record                       | 1,024 lines within 64 MiB, the oldest resolutions leaving first                          |
-| Unwritten record lines                 | 256 lines within 64 MiB, then `resolve()` raises `record_full`                           |
-| Compact references                     | 64,000 UTF-8 bytes, plus 24,000 for chat requests                                        |
-| Standalone text                        | 64,000 characters                                                                        |
-| Brief                                  | 4,000 characters, with a 1,000-character note and at most 8 earlier and 8 other requests |
-| Request history rows                   | The newest 256 requests, with at most 8 missing and 8 restored statements per change     |
-| Retained cell source                   | 24,000 characters shared across relevant cells                                           |
-| Cells in a notebook snapshot           | 1,000, the requested cells and their upstream cells first                                |
-| Cells in standalone text               | 64                                                                                       |
-| Reported omitted cell IDs              | 16 plus the exact omitted count                                                          |
-| Controls in standalone text            | 16                                                                                       |
-| One PNG                                | 8 MiB, 2,048 pixels per edge, and 4 megapixels                                           |
-| Stored selection-image bytes per Lens  | 64 MiB                                                                                   |
-| Detached Lens states per kernel        | 64, within 64 MiB of PNGs and original baseline source combined                          |
-| Changed cells per record line          | 64                                                                                       |
-| Code text in the record                | 256 KiB per text and 4 MiB per line                                                      |
-| Record read                            | The last 16 MiB of the file                                                              |
-
-UTF-16 code units match the string-length model used by the browser protocol.
-Most characters use one unit. Characters outside the Basic Multilingual Plane,
-including many emoji, use two.
-
-## How limits degrade or reject work
-
-Lens preserves required identity and geometry before optional descriptive data.
-Compact-reference fitting removes optional DOM hints and target descriptions
-before shortening notes when needed. Standalone text budgets selections,
-controls, cells, and limit notices independently.
-
-Lens refuses a selection change from the browser that cannot fit required
-selection identity and geometry within these limits, and Open selections stay
-as they were. History shows the newest resolved requests that fit its count and
-byte limits. Older requests stay in the record, and History says how many it
-leaves out.
-
-Selection and cell-output PNGs are resized during encoding to fit image bounds.
-Capture fails when the browser cannot produce a valid bounded PNG.
-
-Read [Troubleshooting](../troubleshooting) for symptom-based recovery and the
-[LensContext reference](./context) for the public data shapes.
+UTF-16 code units match the browser protocol (most characters use 1, characters
+outside the Basic Multilingual Plane use 2).

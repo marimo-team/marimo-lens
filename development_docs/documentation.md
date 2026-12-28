@@ -1,294 +1,140 @@
 # Documentation
 
-Public documentation lives in `docs/`. The
-[VitePress](https://vitepress.dev/) application in `apps/docs/`
-turns those pages, interactive marimo cells, and public assets into the site
-published through GitHub Pages.
+Public documentation lives in `docs/`. The [VitePress](https://vitepress.dev/)
+app in `apps/docs/` builds it, with interactive marimo cells and public assets,
+into the site published on GitHub Pages. Maintainer documentation lives in
+`development_docs/`, is read in the repository, and stays out of the site.
 
-Maintainer documentation lives in `development_docs/`. It is read directly from
-the repository and is not part of the VitePress navigation.
+## Source and navigation
 
-## Documentation boundaries
+The root README serves GitHub readers and the package README serves PyPI
+readers. They hold the same text, except that GitHub plays the demo video and
+PyPI shows a still image, so edit both together. Their links are absolute, since
+PyPI has no repository to resolve them in.
+Keep workflow policy in the [agent skill](../skills/marimo-lens/SKILL.md).
 
-| Surface            | Reader and job                                                                  | Owner                            |
-| ------------------ | ------------------------------------------------------------------------------- | -------------------------------- |
-| Root README        | Evaluate the product, see proof, reach setup or contribution paths.             | `README.md`                      |
-| Contribution guide | Set up the repository, verify changes, and prepare a pull request.              | `CONTRIBUTING.md`                |
-| Package README     | Install from a package registry, reach first use, inspect the public inventory. | `packages/marimo-lens/README.md` |
-| Public site        | Learn concepts, complete tasks, integrate an agent, and look up the Python API. | `docs/`                          |
-| Maintainer pages   | Understand ownership, change source, test, package, and release.                | `development_docs/`              |
-| Agent Skill        | Execute the Lens-specific agent workflow.                                       | `skills/marimo-lens/`            |
+[The site configuration](../apps/docs/.vitepress/config.mts) derives
+navigation and the sidebar from three groups. Give each public page one job
+and add it to the group that fits.
 
-The public [Python API](../docs/api.md) owns method and agent-adapter contracts.
-[`LensContext` reference](../docs/reference/context.md) owns returned context
-shapes. [Errors and limits](../docs/reference/errors.md) owns recovery and
-resource bounds. README API sections remain concise and route to these pages.
+| Group     | A page here                                        |
+| --------- | -------------------------------------------------- |
+| Start     | Gets a new reader to a first reply and explains it |
+| Guides    | Walks through one task, named after that task      |
+| Reference | Lists the complete contract of one interface       |
 
-## Public information architecture
+Show an example or a live cell first and explain it after. State a fact on the
+page that owns it and link there from others. Keep headings short, without
+numbers, and code lines within 66 characters so they fit the column.
+Put defaults, limits and errors beside the affected operation. Keep
+[request shapes](../docs/reference/requests.md) and
+[record storage](../docs/reference/record.md) in their reference pages.
 
-The site has three sidebar groups. Introduction explains the product and gets a
-reader to a first success. Guide covers one task per page. Reference holds
-exact contracts.
+## Python API
 
-Introduction:
-
-- `docs/index.md`: landing page, demo video, and interactive product proof.
-- `docs/overview.md`: what Lens is, visual and computational grounding, the
-  point-revise-review loop, and the division of work between Lens and the agent.
-- `docs/getting-started.md`: install, agent connection, a Trail, a chart
-  selection, and the first reviewed change.
-- `docs/how-lens-works.md`: the selection lifecycle, what an agent receives,
-  selection and cell-output images, activity, reveal, resolve, History, and the
-  browser and Python split, with the interactive API loop.
-
-Guide:
-
-- `docs/selections.md`: point and region interaction, notes, images, Open,
-  History, and keyboard access.
-- `docs/agents.md`: the agent's workflow, from briefing and connection through
-  verification, reveal, resolve, and Trails.
-- `docs/custom-targets.md`: labels, `dom_selector`, declared regions, scope,
-  published notebook sources, image context, identity, and the host checklist,
-  with a live captured-description inspector.
-- `docs/data-and-trust.md`: data exposure, redaction, lifetime, and transfer
-  boundaries.
-- `docs/troubleshooting.md`: symptom-oriented recovery.
-
-Reference:
-
-- `docs/api.md`: exact Python methods and agent-adapter contracts.
-- `docs/reference/context.md`: exact `LensContext` and reference shapes.
-- `docs/reference/attributes.md`: every `data-marimo-lens-*` attribute, target
-  precedence, source resolution, and identity rules.
-- `docs/reference/errors.md`: errors, recovery actions, and resource limits.
-- `docs/compatibility.md`: Python, marimo, browser, agent-host, and
-  release-channel contracts.
-
-`apps/docs/.vitepress/config.mts` declares the three groups once and derives
-both the sidebar and the top navigation from them. The top navigation shows
-Overview, Guide, Agents, and Reference. It also owns search, metadata, base
-path, edit links, theme registration, and build plugins. Add every public page
-to one group. The landing page remains reachable at the site root.
-
-## Write a public page
-
-Choose one reader job before adding a page:
-
-- Orientation and fit belong on the landing page or overview.
-- First success belongs in getting started.
-- A known task belongs in a guide.
-- A durable object or state transition belongs in a concept page.
-- Exact signatures, shapes, defaults, errors, and limits belong in reference.
-- Failure evidence and repair belong next to the affected task or in a focused
-  troubleshooting section.
-
-Start with the object or outcome. Put the smallest representative action early.
-Define each Lens term at first use and then use its canonical name. Link an
-external tool or format to its authoritative documentation when its role is not
-already established for the reader.
-
-Keep the static explanation complete. Interactive examples let readers inspect
-or vary the contract, but they do not replace the authored path.
+Edit the public docstring and signature in Python. The site runs
+[the API generator](../apps/docs/api.py) with the workspace environment
+and includes its cached Markdown in [the API page](../docs/api.md).
+Add new entries to the generator's groups. Use Markdown examples,
+`Args:` for parameters and a single line per `Raises:` entry so marimo
+can display the same documentation. Check the rendered signature,
+links and examples in the build and run `test_docstrings.py` and
+`test_docs_examples.py`. The docs build cache tracks both the generator
+and the Python source.
 
 ## Interactive marimo cells
 
-The
 [`@marimo-team/mdx-marimo`](https://github.com/marimo-team/mdx-marimo)
-VitePress plugin compiles marimo cells embedded in Markdown. Write visible and
-setup cells with fenced blocks:
+compiles `python marimo` fences in Markdown. Use the existing
+[selection examples](../docs/selections.md) to check syntax.
 
-````md
-```python marimo output=false
-import marimo as mo
-```
+The marimo cells on a page share a reactive graph. `output=false` runs a setup cell
+without output, and `echo=true` shows a cell's source. `marimo-config` declares the page's dependencies once. The
+plugin emits a `marimo-mdx-island` per visible result, which
+`apps/docs/.vitepress/theme/index.ts` registers, and `custom.css` maps
+VitePress tokens into island variables.
 
-```python marimo
-count = mo.ui.slider(1, 10, value=3, label="Count")
-count
-```
+An interactive example states its behavior in a sentence, starts from concrete
+data, labels its controls, shows a result that changes for the stated reason,
+and ends with a static summary that survives in the generated Markdown. Keep
+demo variables private, and depend on no cell from another page or unstated
+local file.
 
-```python marimo
-mo.md(f"The count is **{count.value}**.")
-```
-````
+The compiler pre-renders cells with the workspace `marimo-lens`, run through uv
+from the repository root, so a dependency change can affect the docs build with
+no Markdown change. In the browser, the islands runtime loads Pyodide and
+installs each page's dependencies, where the source of `marimo-lens` depends on
+the command.
 
-All marimo fences on one page share one reactive graph. Use `output=false` for
-setup cells that should execute without rendering output. Keep cells focused so
-the graph and visible page order stay understandable.
+| Command             | `marimo-lens` in the browser                                   |
+| ------------------- | -------------------------------------------------------------- |
+| `vp run docs:dev`   | The wheel built from this checkout, which the dev server hosts |
+| `vp run docs:build` | The latest release on PyPI                                     |
 
-Declare page dependencies once:
-
-````md
-```marimo-config
-requires-python = ">=3.11,<3.16"
-dependencies = [
-    "marimo",
-    "marimo-lens",
-]
-```
-````
-
-The compiler uses uv from the repository root. A dependency or package-source
-change can therefore affect docs compilation even when Markdown is unchanged.
-
-The plugin emits one `marimo-mdx-island` for each visible result. The theme entry
-in `apps/docs/.vitepress/theme/index.ts` registers the element and its styles.
-`custom.css` maps VitePress tokens into island variables and owns documentation
-presentation.
-
-## Interactive example contract
-
-An interactive example should include:
-
-1. A static sentence naming the behavior.
-2. Concrete initial data or state.
-3. Labeled controls or actions.
-4. A visible result that changes for the documented reason.
-5. A nearby explanation of what the state demonstrates.
-6. A static summary that preserves the meaning in source and generated Markdown
-   views.
-
-Use one page-level graph for related steps. Avoid hidden dependencies on cells
-from another page or an unstated local file. Keep demonstration variables
-private when they should not become public notebook definitions.
-
-The compiler pre-renders each page's cells at build time with the workspace
-`marimo-lens` package, so the Vite+ build task in `apps/docs/vite.config.ts`
-depends on the Python browser-resource build. `vp run docs:build`
-runs it before VitePress, and `vp run docs:dev` builds the
-same resources before starting the dev server. The build task forwards
-`BASE_PATH` and includes it in its cache key. Pull requests build under
-`/marimo-lens` to exercise repository-path deployment.
-
-Interactivity is different. In the browser, the marimo islands runtime loads
-Pyodide and installs each page's declared `dependencies` with micropip from
-PyPI. The live demos therefore run the latest released `marimo-lens`, not the
-working tree. A widget or Python change reaches the published demos after the
-next release, so verify such changes in a live notebook or the e2e suite rather
-than on the docs site.
+[`local-wheel.ts`](../apps/docs/.vitepress/local-wheel.ts) wraps the page
+compiler and points the requirement of a compiled page at the dev server's
+wheel. Pages declare plain `marimo-lens`. After a Python or widget change, run
+`vp run @marimo-lens/python#wheel` and reload the page. Published demos get the
+change with the next release.
 
 ## Assets and theme
 
-Public site assets live in `apps/docs/public/`. Reference them with base-path-safe
-URLs because GitHub Pages publishes the site under a repository path.
-
-Brand and video source files belong in the public directory. Generated copies in
-`apps/docs/.vitepress/dist/` are build output. Theme code and fonts live in
-`apps/docs/.vitepress/theme/`.
-
-Use the established Lens and marimo visual tokens. Preserve readable contrast,
-keyboard focus, narrow-layout behavior, reduced motion, and alternative text.
-Interactive affordances must remain understandable without hover.
+Public assets live in `apps/docs/public/`, referenced with base-path-safe URLs.
+The build copies the [logos and social card](build-and-distribution.md#logos-and-social-card)
+and [the sample notebook](../examples/quickstart.py) of
+[Getting started](../docs/getting-started.md) there. Fonts come from Fontsource. Theme code lives in `apps/docs/.vitepress/theme/`. Keep readable
+contrast, keyboard focus, narrow layouts, reduced motion, and alternative text,
+and make interactive affordances work without hover.
 
 ## Build channels
 
-Serve with live reload:
+| Goal                               | Command                                   |
+| ---------------------------------- | ----------------------------------------- |
+| Serve with live reload             | `vp run docs:dev`                         |
+| Share the server on your tailnet   | `vp run docs:dev --tailscale`             |
+| Build the site                     | `vp run docs:build`                       |
+| Build under a repository base path | `BASE_PATH=marimo-lens vp run docs:build` |
+| Preview a build                    | `vp run @marimo-lens/docs#preview`        |
 
-```sh
-vp run docs:dev
-```
+`vp run docs:dev` builds the logos and the wheel and serves the site at `/`.
+[Portless](https://portless.sh/) prints `https://docs.marimo-lens.localhost/`
+in the main checkout and adds the branch as a subdomain in linked worktrees.
+It may ask for administrator access on first use to trust its certificate
+and bind port 443. Set `PORTLESS_UNPRIVILEGED=1` to serve plain HTTP without it.
+With `--tailscale`, Portless prints an HTTPS address on a free port and removes
+it when the server stops. Preview a base-path build with the same `BASE_PATH`.
 
-[Portless](https://portless.sh/) assigns the server port and prints a stable
-`.localhost` URL. With the default HTTPS proxy, the main checkout uses
-`https://docs.marimo-lens.localhost/`, while linked worktrees add the branch
-name as a subdomain. Portless may request administrator access on first use to
-trust its local certificate and bind port `443`. Leave `BASE_PATH` unset so local development uses `/`.
-
-Build the default site:
-
-```sh
-vp run docs:build
-```
-
-Build with a repository-style base path when checking deployment links:
-
-```sh
-BASE_PATH=marimo-lens vp run docs:build
-```
-
-Preview an existing build with:
-
-```sh
-pnpm --filter @marimo-lens/docs preview
-```
-
-Use `BASE_PATH=marimo-lens pnpm --filter @marimo-lens/docs preview` when previewing a build made with
-that base path. The preview server reads the same configuration as the build.
-
-The VitePress output directory is `apps/docs/.vitepress/dist/`.
+The docs build task in `apps/docs/vite.config.ts` depends on the Python browser
+build, forwards `BASE_PATH`, and includes it in its cache key. The config
+normalizes `BASE_PATH` into the VitePress base. Pages gets the base from
+`actions/configure-pages`, and pull requests build under `/marimo-lens`. Output
+lands in `apps/docs/.vitepress/dist/`.
 
 ## Generated text views
 
-`vitepress-plugin-llms` creates agent-readable delivery alongside HTML:
-
-- `llms.txt`
-- `llms-full.txt`
-- One generated Markdown view per public page
-- `hashmap.json` used by the text-view build
-
-Treat these files as delivery artifacts. Edit `docs/` and rebuild. A page change
-must remain coherent in rendered HTML, generated Markdown, and the combined
-text views.
-
-Wrap browser-only demo plumbing in `<llm-exclude>`. Add a concise
-`<llm-only>` description when the generated page would otherwise lose the
-example's action, result, or conclusion. The theme renders `llm-exclude` with
-`display: contents` and hides `llm-only` from browser readers. Keep page-level
-`marimo-config` inside the exclusion boundary because it configures the docs
-compiler, not Lens.
-
-## Base-path publishing
-
-`BASE_PATH` reaches `apps/docs/.vitepress/config.mts`. The config normalizes it
-and sets the VitePress base. GitHub Pages obtains the deployment base from
-`actions/configure-pages` and passes it to `vp run docs:build`.
-
-The CI docs job verifies selected HTML routes and relative asset
-links. New routes, navigation changes, and custom assets need direct rendered
-inspection in addition to the workflow check.
+`vitepress-plugin-llms` writes `llms.txt`, `llms-full.txt`, one Markdown view
+per page, and `hashmap.json` beside the HTML. Edit `docs/` and rebuild. Wrap
+browser-only demo plumbing, including page-level `marimo-config`, in
+`<llm-exclude>`, and add a short `<llm-only>` description when the Markdown view
+would otherwise lose an example's action or result. The theme renders
+`llm-exclude` with `display: contents` and hides `llm-only` from browsers.
 
 ## Validate the site
 
-For every public-doc change:
+For a public page, check the build and the rendered result together.
 
-1. Run `vp run docs:build`.
-2. Confirm every changed page and expected generated Markdown view exists in
-   `apps/docs/.vitepress/dist/`.
-3. Check relative links and heading fragments from the authored Markdown.
-4. Check navigation, sidebar labels, edit links, and local search.
-5. Inspect the affected route in a browser at desktop and narrow widths.
-6. Inspect light and dark themes.
-7. Exercise interactive examples and confirm their visible state transitions.
-8. Check keyboard focus, alternative text, reduced motion, and browser console
-   errors.
-9. Inspect `llms.txt`, `llms-full.txt`, and the generated page Markdown for a
-   coherent static explanation.
-10. Build once with a nonempty `BASE_PATH` after route or asset changes.
-11. Run `vp run format:check`, `vp run lint` and `git diff --check`.
+1. Run `vp run docs:build` and confirm every changed page and its Markdown view exist
+   in `apps/docs/.vitepress/dist/`.
+2. Check relative links and heading fragments.
+3. Check navigation, sidebar labels, edit links, and search.
+4. Inspect the route at desktop and narrow widths, in light and dark themes.
+5. Exercise interactive examples, keyboard focus, alternative text, reduced
+   motion, and the console.
+6. Read `llms.txt`, `llms-full.txt`, and the page's Markdown view.
+7. Build with a nonempty `BASE_PATH` after route or asset changes. The CI
+   docs job checks only a few routes and asset links.
+8. Run `vp run lint` and `git diff --check`.
 
-For internal-page changes:
-
-1. Read the complete changed route from `development_docs/README.md`.
-2. Check every relative file link and heading fragment.
-3. Confirm source paths, commands, and ownership claims against the current
-   repository.
-4. Run the project prose checker when one is available in the contributor
-   environment.
-5. Run `vp run format:check`, which includes `development_docs/`.
-
-## Update documentation after source changes
-
-| Source change                                | Documentation companion                                                                |
-| -------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Public Python method or agent adapter        | `docs/api.md`, package README inventory when affected, examples and tests              |
-| Public context type or returned field        | `docs/reference/context.md`, examples and context tests                                |
-| Public error, recovery action, or limit      | `docs/reference/errors.md`, troubleshooting, boundary tests                            |
-| Selection behavior                           | `docs/selections.md`, relevant interactive example, selection-state maintainer page    |
-| Target attributes or DOM target identity     | `docs/reference/attributes.md`, `docs/custom-targets.md`, browser-and-host page        |
-| Agent workflow or capability                 | `docs/agents.md`, Agent Skill, package README route, agent-integration maintainer page |
-| Product mental model                         | `docs/overview.md`, `docs/how-lens-works.md`, landing proof, README summaries          |
-| Browser or host compatibility                | Public caveat beside first affected use, browser-and-host maintainer page              |
-| Build, test, dependency, or release workflow | Owning maintainer page and concise repository entry route                              |
-
-Avoid copying a complete contract into several entry points. Keep a concise
-summary and link to its canonical owner.
+For a maintainer-page change, check every relative link and fragment, confirm
+paths, commands, and ownership claims against the source, and run `vp run format:check`,
+which checks formatting in `development_docs/`.

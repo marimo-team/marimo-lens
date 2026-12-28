@@ -29,7 +29,7 @@ target-version = "py311"
 python-platform = "linux"
 
 [tool.basedpyright]
-include = ["packages/marimo-lens", "examples"]
+include = ["packages/marimo-lens", "examples", "apps/docs/api.py"]
 extraPaths = ["packages/marimo-lens/src", "packages/marimo-lens"]
 pythonVersion = "3.11"
 pythonPlatform = "Linux"
@@ -38,7 +38,7 @@ failOnWarnings = true
 
 [tool.pyrefly]
 python-platform = "linux"
-project-includes = ["packages/marimo-lens", "examples"]
+project-includes = ["packages/marimo-lens", "examples", "apps/docs/api.py"]
 search-path = ["packages/marimo-lens/src", "packages/marimo-lens"]
 
 [tool.pyrefly.errors]

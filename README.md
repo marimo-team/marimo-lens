@@ -16,67 +16,76 @@
 
 **Let your agent see what you see.**
 
-Point to a chart, table, or other result in [marimo](https://marimo.io/), a
-reactive Python notebook. Lens gives your agent the selection, your note, and
-the code behind it, then brings the agent's work back into view for your review.
+Lens lets you attach a note to any result in your [marimo](https://marimo.io/)
+notebook and gives your agent access to the code, dependencies and earlier
+requests for that result.
 
 https://github.com/user-attachments/assets/7845c3b6-3ead-469f-8910-b688feb6a284
 
-- **Point and ask.** Mark a point or region on a chart, table, or other output.
-  Lens keeps the mark, note, image, and relevant notebook context together.
-- **Follow the work.** See where the agent is working, or ask for a guided trail
-  through the notebook's inputs and results.
-- **Review and continue.** The agent resolves your request with a summary of
-  what it changed and how it checked. A Lens that keeps a record lists recent
-  resolved requests in History, with the cells each one changed and whether
-  those changes still hold. Reopen a selection to refine it against the
-  current output.
+- **Point at your output.** Click a bar, drag over table rows or pick lines of
+  code, and write what you want.
+- **Skip the explaining.** You don't have to describe the plot or look up cell
+  names. Lens gives your agent your note, an image of your selection, and the
+  cells that computed the result with their upstream dependencies.
+- **Keep track of earlier requests.** Lens records who requested each code
+  change. Your agent is instructed to ask you before reverting a change that a
+  colleague requested.
+- **Review replies in the notebook.** Your agent's summary of its changes appears
+  below the output you selected.
 
 ## Get started
 
-Use Lens with an agent connected to your notebook through
-[marimo pair](https://marimo.io/pair) or marimo's code-mode sidebar. Lens is a
-separate Python package, installed in the notebook's environment.
+Lens needs Python 3.11 through 3.15 and marimo 0.26.1 or newer. Add it to your
+project with [uv](https://docs.astral.sh/uv/) and open a notebook:
 
-[Follow the quickstart](https://marimo-team.github.io/marimo-lens/getting-started)
-to connect an agent, select a chart, and review your first change, or open the
-sample notebook in molab:
+```sh
+uv add marimo-lens
+uv run marimo edit notebook.py
+```
 
-[![Open in molab](https://molab.marimo.io/molab-shield.svg)](https://molab.marimo.io/notebooks/nb_MimGXwYTcvjfb1sdUdaTyn)
+1. Run the cell that imports marimo, then press the Lens button at the bottom
+   right.
+2. Press the list icon beside **Select**, then **Copy agent prompt**, and paste
+   the prompt into your coding agent.
+3. Press **Select**, click an output, write a note and press **Done**.
 
-marimo shows the Lens dock once a cell that imports marimo runs.
-[Keep a record](https://marimo-team.github.io/marimo-lens/getting-started#keep-a-record)
-with `Lens(record=True)` to get History and the code each request changed.
+[Getting started](https://marimo-team.github.io/marimo-lens/getting-started) walks through
+a first change in a sample notebook, which you can also open in
+[molab](https://molab.marimo.io/notebooks/nb_MimGXwYTcvjfb1sdUdaTyn), marimo's
+hosted notebooks.
+
+In the marimo editor, Lens writes your requests and the code they change to
+`__marimo__/lens/` beside the notebook. Read
+[Data and trust](https://marimo-team.github.io/marimo-lens/data-and-trust) before you
+share that folder.
 
 ## For agents
 
-Read the packaged Lens briefing:
+Run this in the notebook's kernel to read the current request:
 
-```console
-uvx --with marimo-lens agent-plugins read marimo-lens
+```python
+import marimo_lens
+
+lens = marimo_lens.connect()
+print(lens.brief(lens.current))
 ```
 
-In a connected notebook kernel, `import marimo_lens._capability` followed by
-`help(marimo_lens._capability)` prints the guidance installed there. marimo pair
-runs it from a terminal:
-
-```console
-marimo pair execute --url <URL> --session <session_id> -c 'import marimo_lens._capability; help(marimo_lens._capability)'
-```
-
-[Connect an agent](https://marimo-team.github.io/marimo-lens/agents) covers
-connection and resource access.
+`print(marimo_lens.skill().body)` prints the full instructions. To read them from
+a terminal, run `uvx --with marimo-lens agent-plugins read marimo-lens`.
 
 ## Documentation
 
-[What is Lens?](https://marimo-team.github.io/marimo-lens/overview) ·
-[Getting started](https://marimo-team.github.io/marimo-lens/getting-started) ·
-[Try the demo](https://marimo-team.github.io/marimo-lens/#try-lens) ·
-[Connect an agent](https://marimo-team.github.io/marimo-lens/agents) ·
-[Python API](https://marimo-team.github.io/marimo-lens/api)
+- [How Lens works](https://marimo-team.github.io/marimo-lens/how-lens-works)
+- [Select outputs](https://marimo-team.github.io/marimo-lens/selections)
+- [Review replies](https://marimo-team.github.io/marimo-lens/replies)
+- [Pair an agent](https://marimo-team.github.io/marimo-lens/agent-connection)
+- [Python API](https://marimo-team.github.io/marimo-lens/api)
 
-[Contributing](CONTRIBUTING.md) ·
-[Report a bug](https://github.com/marimo-team/marimo-lens/issues) ·
-[Apache 2.0](LICENSE)
+## Contributing
+
+Read the
+[contributing guide](https://github.com/marimo-team/marimo-lens/blob/main/CONTRIBUTING.md)
+to set up the repository, or
+[report a bug](https://github.com/marimo-team/marimo-lens/issues).
 
 Inspired by [Agentation](https://github.com/benjitaylor/agentation).

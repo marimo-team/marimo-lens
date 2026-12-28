@@ -1,57 +1,74 @@
+import { compileMarimoPage } from "@marimo-team/mdx-marimo/node";
 import { marimoVitePress } from "@marimo-team/mdx-marimo/vitepress";
-import { cpSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { defineConfig, type Plugin } from "vitepress";
+import { defineConfig } from "vitepress";
 import llmstxt from "vitepress-plugin-llms";
+
+import { localWheel } from "./local-wheel";
 
 const repository = "https://github.com/marimo-team/marimo-lens";
 const siteUrl = "https://marimo-team.github.io/marimo-lens/";
 const description =
-  "Point to a marimo notebook result and say what should change. Lens connects that selection to the cells and notebook context behind the result.";
+  "Lens lets you attach a note to any result in your marimo notebook and gives your agent access to the code, dependencies and earlier requests for that result.";
 const socialImage = `${siteUrl}brand/marimo-lens-og.png`;
-const baseName = process.env.BASE_PATH?.trim().replace(/^\/+|\/+$/g, "");
+const baseName = process.env.BASE_PATH?.trim().replaceAll(/^\/+|\/+$/g, "");
 const basePath = baseName ? `/${baseName}` : "";
 const publicDir = fileURLToPath(new URL("../public", import.meta.url));
 const repositoryRoot = fileURLToPath(new URL("../../..", import.meta.url));
+const api = execFileSync("uv", ["run", "--frozen", "python", "apps/docs/api.py"], {
+  cwd: repositoryRoot,
+});
 const favicon = import.meta.resolve("@marimo-lens/brand/images/marimo-lens-favicon.svg");
 cpSync(new URL(".", favicon), `${publicDir}/brand`, { recursive: true });
+cpSync(`${repositoryRoot}/examples/quickstart.py`, `${publicDir}/quickstart.py`);
+mkdirSync(new URL("./cache/", import.meta.url), { recursive: true });
+writeFileSync(new URL("./cache/api.md", import.meta.url), api);
+
 const publicPath = (path: string): string => `${basePath}${path}`;
+const { compile, plugin: localWheelPlugin } = localWheel((request) =>
+  compileMarimoPage(request, { cacheDir: false, cwd: repositoryRoot, uvCommand: "uv" }),
+);
+const tailscaleUrl = process.env.PORTLESS_TAILSCALE_URL;
 const devPort = process.env.PORT ? Number(process.env.PORT) : undefined;
 // The plugin appends VitePress's base path when it builds Markdown URLs.
 const llmsDomain = basePath ? new URL(siteUrl).origin : siteUrl.replace(/\/$/, "");
-// SAFETY: vitepress-plugin-llms returns two Vite plugins whose standard hooks
-// are loaded and executed by this VitePress version during every docs build.
 const llmsPlugins = llmstxt({
   customTemplateVariables: {
     description:
-      "marimo-lens connects a visual selection to the cells and notebook context behind it.",
+      "marimo-lens connects a selection on a marimo output to the cells and earlier requests behind it.",
   },
   domain: llmsDomain,
   excludeIndexPage: false,
-}) as [Plugin, Plugin];
+});
 
-const gettingStarted = { text: "Getting started", link: "/getting-started" };
-const connectAnAgent = { text: "Connect an agent", link: "/agents" };
-const guideTasks = [
-  { text: "Selections", link: "/selections" },
+const start = [
+  { text: "Getting started", link: "/getting-started" },
+  { text: "How Lens works", link: "/how-lens-works" },
+];
+const guides = [
+  { text: "Select outputs", link: "/selections" },
+  { text: "Review replies", link: "/replies" },
+  { text: "Pair an agent", link: "/agent-connection" },
   { text: "Custom targets", link: "/custom-targets" },
+  { text: "Lens in your own page", link: "/hosts" },
   { text: "Data and trust", link: "/data-and-trust" },
   { text: "Troubleshooting", link: "/troubleshooting" },
 ];
-const introduction = [
-  { text: "What is Lens?", link: "/overview" },
-  gettingStarted,
-  { text: "How Lens works", link: "/how-lens-works" },
-];
-const guide = [guideTasks[0], connectAnAgent, ...guideTasks.slice(1)];
 const reference = [
   { text: "Python API", link: "/api" },
-  { text: "LensContext", link: "/reference/context" },
+  { text: "Agent workflow", link: "/agents" },
+  { text: "Requests", link: "/reference/requests" },
+  { text: "Request record", link: "/reference/record" },
   { text: "HTML attributes", link: "/reference/attributes" },
   { text: "Checks", link: "/reference/checks" },
+  { text: "Command line", link: "/reference/cli" },
   { text: "Errors and limits", link: "/reference/errors" },
   { text: "Compatibility", link: "/compatibility" },
 ];
+const activeIn = (pages: Array<{ link: string }>) =>
+  `^(${pages.map(({ link }) => link).join("|")})$`;
 
 export default defineConfig({
   base: basePath ? `${basePath}/` : "/",
@@ -84,7 +101,6 @@ export default defineConfig({
     ["meta", { name: "twitter:image", content: socialImage }],
     ["meta", { name: "twitter:image:alt", content: "marimo-lens" }],
   ],
-  lastUpdated: true,
   markdown: {
     config(md) {
       // "**Select**" names the dock control. Rendered pages show it with the
@@ -117,7 +133,7 @@ export default defineConfig({
     footer: {
       message: [
         'marimo-lens is a collaboration of <a href="https://marimo.io/" target="_blank" rel="noopener noreferrer">Marimo Team</a>, <a href="https://ivia.ethz.ch/" target="_blank" rel="noopener noreferrer">ETH Zurich IVIA Lab</a>, and <a href="https://dig.cmu.edu/team" target="_blank" rel="noopener noreferrer">CMU Data Interaction Group</a>.',
-        `<a href="${repository}/issues" target="_blank" rel="noopener noreferrer">Issues and support</a> · <a href="${repository}/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Contributing</a> · <a href="${repository}/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security policy</a>`,
+        `<span class="lens-footer-links"><a href="${repository}/issues" target="_blank" rel="noopener noreferrer">Issues</a><a href="${repository}/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Contributing</a><a href="${repository}/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a></span>`,
       ].join("<br>"),
       copyright:
         "Released under the Apache 2.0 License. Copyright © 2026-Present marimo-lens maintainers.",
@@ -128,16 +144,15 @@ export default defineConfig({
       light: "/brand/marimo-lens-lockup-horizontal-light.svg",
     },
     nav: [
-      { text: "Overview", link: "/overview" },
-      { text: "Guide", items: [gettingStarted, ...guideTasks] },
-      { text: "Agents", link: connectAnAgent.link },
-      { text: "Reference", items: reference },
+      { text: "Getting started", link: "/getting-started" },
+      { text: "Guides", link: "/selections", activeMatch: activeIn(guides) },
+      { text: "Reference", link: "/api", activeMatch: activeIn(reference) },
     ],
     outline: [2, 3],
     search: { provider: "local" },
     sidebar: [
-      { text: "Introduction", items: introduction },
-      { text: "Guide", items: guide },
+      { text: "Start", items: start },
+      { text: "Guides", items: guides },
       { text: "Reference", items: reference },
     ],
     siteTitle: false,
@@ -150,8 +165,13 @@ export default defineConfig({
     const pagePath =
       pageData.relativePath === "index.md" ? "" : pageData.relativePath.replace(/\.md$/, "");
     const pageUrl = new URL(pagePath, siteUrl).toString();
+    const head: unknown = pageData.frontmatter.head;
+    if (head !== undefined && head !== null && !Array.isArray(head)) {
+      throw new Error(`Invalid frontmatter head in ${pageData.relativePath}`);
+    }
+    const existing: ReadonlyArray<unknown> = head ?? [];
     pageData.frontmatter.head = [
-      ...(pageData.frontmatter.head ?? []),
+      ...existing,
       ["meta", { property: "og:title", content: pageTitle }],
       ["meta", { property: "og:description", content: pageDescription }],
       ["meta", { property: "og:url", content: pageUrl }],
@@ -160,15 +180,10 @@ export default defineConfig({
     ];
   },
   vite: {
-    plugins: [
-      ...llmsPlugins,
-      marimoVitePress({
-        compiler: { cacheDir: false, uvCommand: "uv" },
-        cwd: repositoryRoot,
-      }),
-    ],
+    plugins: [...llmsPlugins, localWheelPlugin, marimoVitePress({ compile, cwd: repositoryRoot })],
     publicDir,
     server: {
+      allowedHosts: tailscaleUrl ? [new URL(tailscaleUrl).hostname] : [],
       host: "127.0.0.1",
       port: devPort,
       strictPort: devPort !== undefined,
