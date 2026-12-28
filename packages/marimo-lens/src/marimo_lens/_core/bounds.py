@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from functools import partial
 from typing import Annotated, TypeAlias
 
@@ -157,7 +157,7 @@ def safe_text(value: str, maximum: int) -> str:
 def utcnow() -> str:
     """Return the current UTC time as ``TimestampText``."""
 
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def parse_timestamp(value: str) -> datetime:

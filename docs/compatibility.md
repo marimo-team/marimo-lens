@@ -12,7 +12,7 @@ agent API from the hosted documentation.
 
 | Component     | Supported contract                                        |
 | ------------- | --------------------------------------------------------- |
-| Python        | 3.10 through 3.14                                         |
+| Python        | 3.11 through 3.15                                         |
 | marimo        | 0.25.2 or newer                                           |
 | `marimo-lens` | Install a tagged release from PyPI for released behavior. |
 

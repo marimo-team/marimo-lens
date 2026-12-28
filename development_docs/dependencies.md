@@ -36,13 +36,12 @@ The published package currently requires:
 - `anywidget>=0.9` and `traitlets>=5` for the widget model and transport.
 - `marimo>=0.25.2` for notebook runtime, agent capability integration, and the
   host protocol `code_hash` that cell references carry.
-- `pydantic>=2.4` for transport validation.
-- `typing-extensions>=4.4` for public types on Python 3.10.
+- `pydantic>=2.11` for transport validation.
 
 The build backend requires `agent-plugins>=0.2.4` and `hatchling>=1.26.3`, which
 supports the package's license metadata. Runtime and build requirements use
 lower bounds, with resolved versions recorded in `uv.lock` for development.
-The package supports Python 3.10 through 3.14.
+The package supports Python 3.11 through 3.15.
 
 The development environment uses plain marimo. Add dependencies for examples
 and tests individually when they need packages beyond the runtime requirements.

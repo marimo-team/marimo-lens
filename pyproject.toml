@@ -3,31 +3,37 @@ members = ["packages/marimo-lens"]
 
 [dependency-groups]
 dev = [
-  "basedpyright>=1.40",
+  "basedpyright>=1.40.2",
   "marimo>=0.25.2",
-  "pyrefly>=1",
-  "pytest>=9",
+  "pyrefly>=1.5.1",
+  "pytest>=9.2",
   "pyyaml>=6",
-  "ruff>=0.16",
-  "ty>=0.0.39",
+  "ruff>=0.17.6",
+  "ty>=1.1",
   "types-pyyaml>=6",
 ]
 
 [tool.uv]
 exclude-newer = "3 days"
-exclude-newer-package = { agent-plugins = false, marimo = false }
+exclude-newer-package = { agent-plugins = false, marimo = false, ty = false }
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
+
+# Every contributor checks the platform CI checks.
+[tool.ty.environment]
+python-platform = "linux"
 
 [tool.basedpyright]
 include = ["packages/marimo-lens", "examples", "scripts"]
 extraPaths = ["packages/marimo-lens/src", "packages/marimo-lens"]
-pythonVersion = "3.10"
+pythonVersion = "3.11"
+pythonPlatform = "Linux"
 typeCheckingMode = "standard"
 failOnWarnings = true
 
 [tool.pyrefly]
+python-platform = "linux"
 project-includes = ["packages/marimo-lens", "examples", "scripts"]
 search-path = ["packages/marimo-lens/src", "packages/marimo-lens"]
 

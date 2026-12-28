@@ -6,7 +6,7 @@ description: Install Lens, connect a notebook agent, make a first selection, and
 # Getting started
 
 This page takes you from an empty notebook to a first reviewed change. You need
-Python 3.10 through 3.14, [uv](https://docs.astral.sh/uv/), and an agent that
+Python 3.11 through 3.15, [uv](https://docs.astral.sh/uv/), and an agent that
 can run Python in the live marimo kernel. [marimo pair](https://marimo.io/pair)
 and the editor's **Code Mode (beta)** sidebar both qualify.
 
@@ -23,7 +23,7 @@ skip the local setup, open the same notebook in molab:
 
 ```python
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.11"
 # dependencies = [
 #     "marimo[recommended]>=0.25.2",
 #     "marimo-lens",
@@ -264,7 +264,7 @@ unchanged.
 <llm-exclude>
 
 ```marimo-config
-requires-python = ">=3.10,<3.15"
+requires-python = ">=3.11,<3.16"
 dependencies = [
     "altair",
     "marimo",

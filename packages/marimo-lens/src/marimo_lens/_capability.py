@@ -7,7 +7,7 @@ from types import ModuleType
 
 import agent_plugins
 
-__all__: list[str] = []
+__all__ = []
 
 # pydoc's NAME line shows this first line alone, so `help()` on this module
 # opens with when an agent needs Lens. Code mode's own listing shows only the
