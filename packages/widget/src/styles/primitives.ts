@@ -1,12 +1,12 @@
-import * as stylex from "@stylexjs/stylex";
+import { create, keyframes } from "@stylexjs/stylex";
 
 import { colors, fonts, media, motion, radii } from "./tokens.stylex";
 
-const spin = stylex.keyframes({
+const spin = keyframes({
   to: { transform: "rotate(360deg)" },
 });
 
-export const ui = stylex.create({
+export const ui = create({
   interactive: {
     margin: 0,
     borderWidth: 0,

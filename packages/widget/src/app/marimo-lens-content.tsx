@@ -1,18 +1,17 @@
 import { useCallback, useState } from "react";
 
+import type { LensDependencies } from "@/app/use-lens-controller";
 import type { TargetAttentionPresentation } from "@/transient/target-attention";
 
-import {
-  defaultDependencies,
-  useLensController,
-  type LensDependencies,
-} from "@/app/use-lens-controller";
+import { defaultDependencies, useLensController } from "@/app/use-lens-controller";
 import { LensContext } from "@/context/lens-context";
 import { LensDock } from "@/dock/lens-dock";
-import { EarlierRequests } from "@/history/earlier-requests";
+import { noticeLine } from "@/dock/notice-line";
+import { NotebookReceipts } from "@/receipts/notebook-receipts";
+import { ReplyAnnouncement } from "@/receipts/receipt-card";
 import { SelectionNoteEditor } from "@/selection/components/selection-note-editor";
 import { SelectionOverlay } from "@/selection/components/selection-overlay";
-import { ReceiptAnnouncement } from "@/transient/resolution-receipt";
+import { SelectionHighlight } from "@/selection/selection-highlight";
 import {
   TargetAttentionAnnouncement,
   TargetAttentionFallback,
@@ -22,7 +21,6 @@ import {
 import { TrailControls } from "@/transient/trail-controls";
 import { LensPortal } from "@/ui/components/lens-portal";
 import { LensStatus } from "@/ui/components/lens-status";
-import { focusSelectionOrDock } from "@/ui/focus";
 
 export function MarimoLensContent({
   dependencies = defaultDependencies,
@@ -34,34 +32,42 @@ export function MarimoLensContent({
   const { presentation } = lens.attention;
   const surface = useAttentionSurface(presentation, lens.dom.window);
   const trailControls =
-    presentation?.trail && !state.sheet.open && !lens.note ? (
+    presentation?.trail && !state.sheetOpen && !lens.note ? (
       <TrailControls trail={presentation.trail} />
     ) : null;
   const { selectionActions, dispatch, note } = lens;
+  // The live region reads each announcement, and what the dock's line says of
+  // a sent request or a slow answer.
+  const line = noticeLine(state);
+  const follows = line?.kind === "waiting" || line?.kind === "busy";
+  const status = follows ? line.text : lens.ui.announcement;
 
   return (
     <LensContext value={lens.context}>
       <LensPortal css={lens.css}>
-        <LensDock
-          notice={
-            surface.fallback ? (
-              <TargetAttentionFallback {...surface.fallback} controls={trailControls} />
-            ) : null
-          }
-        />
+        <SelectionHighlight>
+          <LensDock
+            notice={
+              surface.fallback ? (
+                <TargetAttentionFallback {...surface.fallback} controls={trailControls} />
+              ) : null
+            }
+          />
 
-        <SelectionOverlay
-          selections={state.selections}
-          currentSelectionId={state.currentSelectionId}
-          workflow={lens.ui.workflow}
-          busySelectionIds={state.busySelectionIds}
-          registerAdjustment={lens.adjustment.registerAdjustment}
-          releaseAdjustment={lens.adjustment.releaseAdjustment}
-          onActivate={(selection) => selectionActions.activateSelection(selection.id)}
-          onEditNote={(selection, motion) => selectionActions.openNote(selection.id, motion)}
-          onReposition={selectionActions.repositionSelection}
-        />
-
+          <SelectionOverlay
+            targets={state.targets}
+            currentSelectionId={state.currentSelectionId}
+            shownMarkId={state.shownMarkId}
+            workflow={lens.ui.workflow}
+            busySelectionIds={state.busySelectionIds}
+            drawings={lens.ui.drawings}
+            registerAdjustment={lens.adjustment.registerAdjustment}
+            releaseAdjustment={lens.adjustment.releaseAdjustment}
+            onActivate={(selection) => selectionActions.activateSelection(selection.id)}
+            onEditNote={(selection, motion) => selectionActions.openNote(selection.id, motion)}
+            onReposition={selectionActions.repositionSelection}
+          />
+        </SelectionHighlight>
         <TargetAttentionIndicator
           view={surface.view}
           onLabelMeasure={surface.measureLabel}
@@ -70,27 +76,28 @@ export function MarimoLensContent({
 
         {note ? (
           <SelectionNoteEditor
-            key={`${note.selection.id}:${note.selection.note}`}
-            selection={note.selection}
+            key={note.selection.id}
+            note={note}
             saving={state.busySelectionIds.has(note.selection.id)}
-            mutationPending={state.busySelectionIds.has(note.selection.id) || state.clearPending}
-            motion={note.motion}
-            saveError={note.error}
-            onSave={(text) => selectionActions.saveNote(note.selection.id, text)}
-            onCancel={() => {
-              dispatch({ type: "closeNote" });
-              focusSelectionOrDock(lens.dom, note.selection.id);
-            }}
+            waiting={lens.waiting && state.busySelectionIds.has(note.selection.id)}
+            onWrite={(text) =>
+              dispatch({ type: "writeNote", selection: note.selection, note: text })
+            }
+            onSave={(text) => selectionActions.saveNote(note.selection, text, note.drawn)}
+            onLeave={lens.leaveNote}
             onDelete={() => selectionActions.deleteSelection(note.selection)}
-          >
-            <EarlierRequests selection={note.selection} />
-          </SelectionNoteEditor>
+            onAcknowledge={() => {
+              dispatch({ type: "closeNote" });
+              selectionActions.acknowledgeMark(note.selection);
+            }}
+          />
         ) : null}
 
-        <LensStatus message={lens.ui.announcement} />
-        <ReceiptAnnouncement event={lens.announcedReceipt} />
+        <LensStatus message={status} />
+        <ReplyAnnouncement />
         <TargetAttentionAnnouncement presentation={presentation} />
       </LensPortal>
+      <NotebookReceipts css={lens.css} />
     </LensContext>
   );
 }

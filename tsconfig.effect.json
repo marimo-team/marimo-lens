@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["scripts/*.ts"],
+  "include": ["scripts/*.ts", "apps/e2e/host/*.ts"],
   "compilerOptions": {
     "target": "ESNext",
     "types": ["node"],

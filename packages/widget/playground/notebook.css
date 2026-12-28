@@ -1,0 +1,68 @@
+/* A page shaped like marimo's notebook, so the widget finds cells and outputs. */
+:root {
+  --background: #ffffff;
+  --foreground: #1f2933;
+  --border: #e3e7ec;
+  --accent: #edf6ff;
+  font-family: "PT Sans", ui-sans-serif, system-ui, sans-serif;
+}
+body.dark {
+  --background: #111418;
+  --foreground: #e8ebef;
+  --border: #2a3038;
+  --accent: hsl(192deg 56.6% 26.5%);
+}
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+}
+.toolbar {
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
+.notebook {
+  display: grid;
+  gap: 24px;
+  max-width: 860px;
+  margin: 24px auto 240px;
+}
+.cell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.cm-editor {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font:
+    13px/20px "Fira Mono",
+    ui-monospace,
+    monospace;
+}
+.output {
+  padding: 16px;
+}
+table {
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.toolbar select,
+.output svg {
+  max-width: 100%;
+}

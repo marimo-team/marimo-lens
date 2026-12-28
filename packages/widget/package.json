@@ -14,6 +14,7 @@
     "build": "vp pack",
     "check": "vp check",
     "test": "pnpm exec vp test run",
+    "playground": "vp dev playground",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -24,7 +25,8 @@
     "@stylexjs/stylex": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "valibot": "catalog:"
   },
   "devDependencies": {
     "@anywidget/types": "catalog:",

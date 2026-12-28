@@ -17,6 +17,10 @@
       "entry": ["src/images.tsx"],
       "ignoreDependencies": ["@fontsource/pt-sans", "@fontsource/rubik"],
     },
+    "packages/widget": {
+      // `pnpm playground` serves playground/ with its own Vite config.
+      "entry": ["playground/main.tsx", "playground/vite.config.ts"],
+    },
     "packages/marimo-lens": {
       // build.ts bundles the widget source by file path through esbuild.
       "ignoreDependencies": ["@marimo-lens/widget"],

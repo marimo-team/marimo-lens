@@ -1,17 +1,22 @@
 import type { SelectionAnchor, SelectionTarget } from "@marimo-lens/protocol";
+import type { Dispatch, RefObject } from "react";
 
-import { useCallback, useEffect, useRef, type Dispatch, type RefObject } from "react";
+import { MAX_CODE_TEXT } from "@marimo-lens/protocol";
+import { useCallback, useEffect, useRef } from "react";
 
 import type { NotebookDomAdapter } from "@/notebook/notebook-dom";
 import type { TargetSurface } from "@/notebook/target-surface";
+import type { ViewportPoint } from "@/notebook/types";
 import type { SelectionMotion, UiAction, UiState, WorkflowState } from "@/selection/state";
 
-import { createSelectionCursor, parentViewportPoint } from "@/notebook/interaction-documents";
-import { deepestElementFromEvent } from "@/notebook/output-root";
-import { targetInfo } from "@/notebook/target-info";
+import { parentViewportPoint } from "@/notebook/interaction-documents";
+import { keyTarget } from "@/notebook/key-focus";
+import { isElement } from "@/notebook/open-tree";
+import { deepestElementFromEvent } from "@/notebook/output-roots";
+import { selectionCursor } from "@/notebook/selection-cursor";
 import { anchorCenter, viewportToContent } from "@/selection/anchor";
 import { gestureAnchor } from "@/selection/state";
-import { focusDock, focusListTrigger, focusSelectionOrDock } from "@/ui/focus";
+import { focusDock, focusListTrigger } from "@/ui/focus";
 
 export type BeginSelection = (
   target: SelectionTarget,
@@ -27,12 +32,15 @@ export function useDocumentInteractions(options: {
   dispatch: Dispatch<UiAction>;
   dom: NotebookDomAdapter;
   beginSelection: BeginSelection;
+  /** Close the open note, or ask first when that discards text. */
+  leaveNote: () => boolean;
   cancelAdjustment: () => boolean;
 }): void {
-  const { workflow, uiRef, dispatch, dom, beginSelection, cancelAdjustment } = options;
+  const { workflow, uiRef, dispatch, dom, beginSelection, leaveNote, cancelAdjustment } = options;
   // Escape cancels a drag before its release, which must not select.
   const canceledPointerIds = useRef(new Set<number>());
   const interactionActive = workflow.mode === "armed" || workflow.mode === "dragging";
+  const hold = useRef<TouchHold | null>(null);
   const clickGuardCleanup = useRef<(() => void) | null>(null);
   const clearClickGuard = useCallback(() => {
     clickGuardCleanup.current?.();
@@ -54,7 +62,9 @@ export function useDocumentInteractions(options: {
       clickGuardCleanup.current = () => {
         clickTarget.removeEventListener("click", onClick, true);
         window?.removeEventListener("blur", clearClickGuard);
-        if (fallback !== null) window?.clearTimeout(fallback);
+        if (fallback !== null) {
+          window?.clearTimeout(fallback);
+        }
       };
       // A completed pointer sequence normally dispatches click before the next
       // task. Expire the guard if the browser synthesizes no click.
@@ -63,10 +73,43 @@ export function useDocumentInteractions(options: {
     [clearClickGuard],
   );
 
+  const onPointerCancel = useCallback(
+    (event: PointerEvent) => {
+      canceledPointerIds.current.delete(event.pointerId);
+      releaseHold(hold);
+      const workflow = uiRef.current.workflow;
+      if (workflow.mode !== "dragging" || workflow.pointerId !== event.pointerId) {
+        return;
+      }
+      dispatch({ type: "arm" });
+    },
+    [dispatch, uiRef],
+  );
+
   useEffect(() => () => clearClickGuard(), [clearClickGuard]);
+  useEffect(() => () => releaseHold(hold), []);
 
   useEffect(() => {
     markArmed(dom.document, interactionActive);
+    // Selecting never edits code: a code editor with focus gives it up, and
+    // presses on code select instead of placing a caret.
+    if (interactionActive) {
+      dom.releaseEditorFocus();
+    }
+
+    // The browser scrolls with a moving finger unless its first move is
+    // canceled, which a press that already draws does.
+    const onTouchMove = (event: TouchEvent) => {
+      if (uiRef.current.workflow.mode === "dragging" && event.cancelable) {
+        event.preventDefault();
+      }
+    };
+    // A long press opens the browser's menu, which would end the drawing.
+    const onContextMenu = (event: MouseEvent) => {
+      if (hold.current || uiRef.current.workflow.mode === "dragging") {
+        event.preventDefault();
+      }
+    };
 
     const surfaceOptions = {
       includeTargetFrames: interactionActive,
@@ -76,18 +119,22 @@ export function useDocumentInteractions(options: {
       const targetForEvent = (event: Event) =>
         surface.frame ? dom.targetFromElement(surface.frame) : dom.targetFromEvent(event);
 
-      const setCursor = createSelectionCursor();
+      const setCursor = selectionCursor(surface.document);
       let cursorElement: Element | null = null;
       const clearCursor = () => {
         cursorElement = null;
         setCursor(null);
       };
       const onPointerOut = (event: PointerEvent) => {
-        if (!event.relatedTarget) clearCursor();
+        if (!event.relatedTarget) {
+          clearCursor();
+        }
       };
       const stopCursorLayout = interactionActive
         ? dom.subscribeLayout(() => {
-            if (!cursorElement) return;
+            if (!cursorElement) {
+              return;
+            }
             const target = dom.targetFromElement(surface.frame ?? cursorElement);
             setCursor(target ? cursorElement : null);
           })
@@ -96,36 +143,63 @@ export function useDocumentInteractions(options: {
         // A new press starts a new gesture. Clear a canceled drag's pointer ID
         // so it cannot swallow this press's release.
         canceledPointerIds.current.delete(event.pointerId);
+        // A press outside Lens closes the requests sheet. Presses on the
+        // dock, the sheet, markers, and receipts keep it open.
+        if (uiRef.current.sheetOpen && !insideLens(event)) {
+          dispatch({ type: "setSheetOpen", open: false });
+        }
         const workflow = uiRef.current.workflow;
-        if (workflow.mode !== "armed" || event.button !== 0) return;
+        if (workflow.mode !== "armed" || event.button !== 0) {
+          return;
+        }
         const target = targetForEvent(event);
-        if (!target) return;
-        cursorElement = target.element;
-        setCursor(cursorElement);
+        if (!target) {
+          return;
+        }
         const point = parentViewportPoint(event, surface.frame);
-        event.preventDefault();
+        const start = () =>
+          dispatch({ type: "startDrag", target, pointerId: event.pointerId, point });
         event.stopPropagation();
+        if (event.pointerType === "touch") {
+          // The press can still become a scroll, so it draws only once it has
+          // held still. A second finger pinches.
+          const pinching = hold.current !== null;
+          releaseHold(hold);
+          if (!pinching) {
+            const { pointerId } = event;
+            const timer = dom.window.setTimeout(() => {
+              hold.current = null;
+              start();
+            }, HOLD_MS);
+            const cancel = () => dom.window.clearTimeout(timer);
+            hold.current = { pointerId, target, point, cancel };
+          }
+          return;
+        }
+        event.preventDefault();
+        // The target captures the pointer, except from inside its frame.
+        cursorElement = surface.frame ? cursorElement : target.element;
+        setCursor(cursorElement);
         try {
-          // Touch pointers already capture their hit element implicitly. Keep that
-          // capture instead of transferring it to an ancestor target on mobile.
-          if (event.pointerType !== "touch") target.element.setPointerCapture(event.pointerId);
+          target.element.setPointerCapture(event.pointerId);
         } catch {
           // Cross-document pointers remain tracked by listeners on both documents.
         }
-        dispatch({ type: "startDrag", target, pointerId: event.pointerId, point });
+        start();
       };
 
       const onPointerMove = (event: PointerEvent) => {
         const workflow = uiRef.current.workflow;
-        if (workflow.mode === "armed") {
+        if (event.pointerType === "touch" && workflow.mode === "armed") {
+          const held = hold.current;
+          const point = parentViewportPoint(event, surface.frame);
+          if (held && Math.hypot(point.x - held.point.x, point.y - held.point.y) > TAP_SLOP) {
+            releaseHold(hold);
+          }
+        } else if (workflow.mode === "armed") {
           const target = targetForEvent(event);
           const window = surface.document.defaultView;
-          cursorElement =
-            window && event.pointerType !== "touch"
-              ? (event
-                  .composedPath()
-                  .find((item): item is Element => item instanceof window.Element) ?? null)
-              : null;
+          cursorElement = window ? (event.composedPath().find(isElement) ?? null) : null;
           setCursor(target ? cursorElement : null);
           dispatch({ type: "focusTarget", target });
         } else if (workflow.mode === "dragging" && workflow.pointerId === event.pointerId) {
@@ -146,49 +220,62 @@ export function useDocumentInteractions(options: {
           guardNextClick(surface.document);
           return;
         }
-        const workflow = uiRef.current.workflow;
-        if (workflow.mode !== "dragging" || workflow.pointerId !== event.pointerId) return;
+        const tap = hold.current?.pointerId === event.pointerId ? hold.current : null;
+        releaseHold(hold);
+        const { workflow } = uiRef.current;
+        const drawn = workflow.mode === "dragging" && workflow.pointerId === event.pointerId;
+        const gesture = drawn ? workflow : tap && { target: tap.target, start: tap.point };
+        if (!gesture) {
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
-        const end = parentViewportPoint(event, surface.frame);
-        const anchor = gestureAnchor(workflow.target.element, workflow.start, end);
-        const detailPoint = anchorCenter(workflow.target.element, anchor);
-        const frame = surface.frame ?? dom.iframeAtPoint(detailPoint, workflow.target);
+        if (event.pointerType === "touch") {
+          swallowTouchEnd(surface.document);
+        }
+        // A tap stays the point it pressed, however the finger rolled.
+        const end = tap ? tap.point : parentViewportPoint(event, surface.frame);
+        if (gesture.target.target.kind === "code") {
+          guardNextClick(surface.document);
+          selectCode(dom, dispatch, beginSelection, gesture.target, gesture.start, end);
+          if (gesture.target.element.hasPointerCapture(event.pointerId)) {
+            gesture.target.element.releasePointerCapture(event.pointerId);
+          }
+          return;
+        }
+        const anchor = gestureAnchor(gesture.target.element, gesture.start, end);
+        const detailPoint = anchorCenter(gesture.target.element, anchor);
+        const frame = surface.frame ?? dom.iframeAtPoint(detailPoint, gesture.target);
         const candidate = frame ?? dom.deepestElementAtPoint(detailPoint.x, detailPoint.y);
         const detail =
-          candidate && dom.targetFromElement(candidate)?.key === workflow.target.key
+          candidate && dom.targetFromElement(candidate)?.key === gesture.target.key
             ? candidate
             : surface.frame
               ? surface.frame
-              : deepestElementFromEvent(event, workflow.target.element);
+              : deepestElementFromEvent(event, gesture.target.element);
         // This hook-owned listener survives the state update in beginSelection(),
         // which deactivates and tears down the active-interaction effect before
         // the browser dispatches the trailing click.
         guardNextClick(surface.document);
-        beginSelection(workflow.target.target, workflow.target.element, anchor, detail);
-        if (workflow.target.element.hasPointerCapture(event.pointerId)) {
-          workflow.target.element.releasePointerCapture(event.pointerId);
+        beginSelection(gesture.target.target, gesture.target.element, anchor, detail);
+        if (gesture.target.element.hasPointerCapture(event.pointerId)) {
+          gesture.target.element.releasePointerCapture(event.pointerId);
         }
-      };
-
-      const onPointerCancel = (event: PointerEvent) => {
-        canceledPointerIds.current.delete(event.pointerId);
-        const workflow = uiRef.current.workflow;
-        if (workflow.mode !== "dragging" || workflow.pointerId !== event.pointerId) return;
-        dispatch({ type: "arm" });
       };
 
       // Escape ends the innermost Lens interaction and returns focus to where
       // it began. A canceled adjustment keeps focus on its marker or handle.
       const escape = (workflow: WorkflowState): boolean => {
-        if (cancelAdjustment()) return true;
+        if (cancelAdjustment()) {
+          return true;
+        }
         if (workflow.mode === "editingNote") {
-          dispatch({ type: "closeNote" });
-          focusSelectionOrDock(dom, workflow.selectionId);
+          leaveNote();
         } else if (uiRef.current.sheetOpen) {
           dispatch({ type: "setSheetOpen", open: false });
           focusListTrigger(dom);
         } else if (workflow.mode === "armed" || workflow.mode === "dragging") {
+          releaseHold(hold);
           if (workflow.mode === "dragging") {
             const { pointerId, target } = workflow;
             canceledPointerIds.current.add(pointerId);
@@ -206,23 +293,18 @@ export function useDocumentInteractions(options: {
 
       const onKeyDown = (event: KeyboardEvent) => {
         const workflow = uiRef.current.workflow;
-        const target = eventTargetElement(event, surface.document);
-        // A focused image preview handles Escape before its containing requests sheet.
-        if (
-          event.key === "Escape" &&
-          target?.closest(
-            '[data-marimo-lens-snapshot-preview], [aria-haspopup="dialog"][aria-expanded="true"]',
-          )
-        ) {
+        const focused = keyTarget(event);
+        // A dialog, a field, or any other control the notebook has focused
+        // keeps its keys.
+        if (!lensHasKeys(focused, surface.document, dom)) {
           return;
         }
-        // The note editor is non-modal, so notebook controls keep their own Escape.
+        // An open image panel closes itself on Escape and leaves the sheet open.
         if (
           event.key === "Escape" &&
-          workflow.mode === "editingNote" &&
-          target &&
-          target !== surface.document.body &&
-          !target.closest("[data-marimo-lens-ui]")
+          event
+            .composedPath()
+            .some((item) => isElement(item) && item.hasAttribute("data-marimo-lens-image-panel"))
         ) {
           return;
         }
@@ -231,13 +313,16 @@ export function useDocumentInteractions(options: {
           event.stopImmediatePropagation();
           return;
         }
-        if (event.defaultPrevented || workflow.mode !== "armed") return;
+        if (event.defaultPrevented || workflow.mode !== "armed") {
+          return;
+        }
         if (event.key === "Tab") {
           dispatch({ type: "disarm" });
           return;
         }
-        const lensUi = target?.closest("[data-marimo-lens-ui]");
-        if (lensUi && !target?.closest("[data-ml-select]")) return;
+        if (focused?.closest("[data-marimo-lens-ui]") && !focused.closest("[data-ml-select]")) {
+          return;
+        }
         navigateTargets(dom, event, workflow, beginSelection, dispatch);
       };
 
@@ -248,8 +333,13 @@ export function useDocumentInteractions(options: {
       surface.document.addEventListener("pointerup", onPointerUp, true);
       surface.document.addEventListener("pointercancel", onPointerCancel, true);
       surface.document.addEventListener("keydown", onKeyDown, true);
+      if (interactionActive) {
+        surface.document.addEventListener("touchmove", onTouchMove, UNPASSIVE);
+        surface.document.addEventListener("contextmenu", onContextMenu, true);
+      }
       return () => {
         clearCursor();
+
         stopCursorLayout();
         surface.document.removeEventListener("pointerout", onPointerOut, true);
         surface.document.defaultView?.removeEventListener("blur", clearCursor);
@@ -258,15 +348,62 @@ export function useDocumentInteractions(options: {
         surface.document.removeEventListener("pointerup", onPointerUp, true);
         surface.document.removeEventListener("pointercancel", onPointerCancel, true);
         surface.document.removeEventListener("keydown", onKeyDown, true);
+        surface.document.removeEventListener("touchmove", onTouchMove, true);
+        surface.document.removeEventListener("contextmenu", onContextMenu, true);
       };
     });
 
     return () => {
       detachSurfaces();
-      if (interactionActive) markArmed(dom.document, false);
+      if (interactionActive) {
+        markArmed(dom.document, false);
+      }
     };
-  }, [beginSelection, cancelAdjustment, dispatch, dom, guardNextClick, interactionActive, uiRef]);
+  }, [
+    beginSelection,
+    cancelAdjustment,
+    dispatch,
+    dom,
+    guardNextClick,
+    interactionActive,
+    leaveNote,
+    onPointerCancel,
+    uiRef,
+  ]);
 }
+
+/** A finger on a target that has neither moved nor held long enough to draw. */
+type TouchHold = {
+  pointerId: number;
+  target: TargetSurface;
+  point: ViewportPoint;
+  cancel: () => void;
+};
+
+// Shorter than the browser's own long press, so its menu never comes first.
+const HOLD_MS = 350;
+const TAP_SLOP = 10;
+
+const UNPASSIVE = { capture: true, passive: false };
+
+/**
+ * Keep the browser from clicking what a finger that drew a selection was on.
+ * The `touchend` that would click follows its `pointerup` after selection
+ * mode has ended, so this listener outlives the mode's own.
+ */
+function swallowTouchEnd(ownerDocument: Document): void {
+  ownerDocument.addEventListener("touchend", (event) => event.preventDefault(), {
+    ...UNPASSIVE,
+    once: true,
+  });
+}
+
+function releaseHold(hold: RefObject<TouchHold | null>): void {
+  hold.current?.cancel();
+  hold.current = null;
+}
+
+const TOO_MUCH_CODE = `Select at most ${MAX_CODE_TEXT.toLocaleString("en-US")} characters of code, or press to select the whole cell.`;
 
 function navigateTargets(
   dom: NotebookDomAdapter,
@@ -276,7 +413,9 @@ function navigateTargets(
   dispatch: Dispatch<UiAction>,
 ): void {
   const targets = dom.listTargets();
-  if (targets.length === 0) return;
+  if (targets.length === 0) {
+    return;
+  }
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
     const current = targets.findIndex(
@@ -290,19 +429,27 @@ function navigateTargets(
           : 0
         : (current + (backwards ? -1 : 1) + targets.length) % targets.length;
     const target = targets[next];
-    if (!target) return;
+    if (!target) {
+      return;
+    }
     target.element.scrollIntoView({ block: "nearest" });
     dispatch({ type: "focusTarget", target });
     dispatch({
       type: "announce",
-      message: targetAnnouncement(target, next, targets.length),
+      message: targetAnnouncement(dom, target, next, targets.length),
     });
   } else if (event.key === "Enter") {
     event.preventDefault();
     const target =
       targets.find((candidate) => candidate.element === workflow.activeTarget?.element) ??
       targets[0];
-    if (!target) return;
+    if (!target) {
+      return;
+    }
+    if (target.target.kind === "code" && target.region) {
+      beginSelection(target.target, target.element, target.region, target.element, "instant");
+      return;
+    }
     const rect = target.element.getBoundingClientRect();
     const point = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     const detail =
@@ -322,22 +469,62 @@ function navigateTargets(
   }
 }
 
-function targetAnnouncement(target: TargetSurface, index: number, count: number): string {
-  const info = targetInfo(target);
+function targetAnnouncement(
+  dom: NotebookDomAdapter,
+  target: TargetSurface,
+  index: number,
+  count: number,
+): string {
+  const info = dom.describeTarget(target);
   return `Target ${index + 1} of ${count}, ${info.label}${info.detail ? `, ${info.detail}` : ""}.`;
 }
 
-function eventTargetElement(event: Event, ownerDocument: Document): Element | null {
-  const ownerWindow = ownerDocument.defaultView;
-  return ownerWindow
-    ? (event.composedPath().find((item): item is Element => item instanceof ownerWindow.Element) ??
-        null)
-    : null;
+/** Whether focus is where Lens takes keys: the page itself, Lens's own controls, or a target. */
+function lensHasKeys(
+  focused: Element | null,
+  surfaceDocument: Document,
+  dom: NotebookDomAdapter,
+): boolean {
+  return (
+    focused === null ||
+    focused === surfaceDocument.body ||
+    focused === surfaceDocument.documentElement ||
+    focused.closest("[data-marimo-lens-ui]") !== null ||
+    dom.targetFromElement(focused)?.element === focused
+  );
+}
+
+function insideLens(event: Event): boolean {
+  return event
+    .composedPath()
+    .some((item) => isElement(item) && item.hasAttribute("data-marimo-lens-ui"));
 }
 
 // The armed attribute lets the surface styles turn off pointer events on
 // notebook iframes while a selection gesture is in progress.
 function markArmed(document: Document, armed: boolean): void {
-  if (armed) document.documentElement.dataset.marimoLensArmed = "true";
-  else delete document.documentElement.dataset.marimoLensArmed;
+  if (armed) {
+    document.documentElement.dataset.marimoLensArmed = "true";
+  } else {
+    delete document.documentElement.dataset.marimoLensArmed;
+  }
+}
+
+// A press on code selects the cell's code, and a drag the lines it crossed.
+function selectCode(
+  dom: NotebookDomAdapter,
+  dispatch: Dispatch<UiAction>,
+  beginSelection: BeginSelection,
+  target: TargetSurface,
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+) {
+  const gesture = target.target.kind === "code" && dom.codeGesture(target.element, start, end);
+  if (!gesture || target.target.kind !== "code") {
+    dispatch({ type: "arm" });
+    dispatch({ type: "announce", message: TOO_MUCH_CODE, tone: "error" });
+    return;
+  }
+  const code = gesture.lines ? { ...target.target, lines: gesture.lines } : target.target;
+  beginSelection(code, target.element, gesture.anchor, target.element);
 }

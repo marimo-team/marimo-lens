@@ -1,50 +1,67 @@
 import type { AnyModel } from "@anywidget/types";
-import type { ChatRequest, HistoryState, LensState, TargetSelector } from "@marimo-lens/protocol";
+import type {
+  CellNames,
+  LensRequest,
+  LensState,
+  RecordKeeping,
+  TargetSelector,
+} from "@marimo-lens/protocol";
 
 import { useModel } from "@anywidget/react";
 import {
-  parseChatsTrait,
-  parseHistoryTrait,
+  parseCellNamesTrait,
   parseLensState,
+  parseRecordTrait,
+  parseRequestsTrait,
   parseTargetSelector,
 } from "@marimo-lens/protocol";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+
+import type { LensProtocol } from "@/anywidget/lens-protocol";
 
 import { LensProtocolClient } from "@/anywidget/client";
 
 type LensModelFields = {
   _state: LensState;
-  _history: HistoryState | null;
-  _chats: ChatRequest[];
+  _requests: Array<LensRequest>;
+  _record: RecordKeeping;
+  _cell_names: CellNames;
   _selector: TargetSelector;
   _css: string | undefined;
 };
 
 export type LensModel = {
   state: LensState;
-  history: HistoryState | null;
-  /** The runtime's open chat requests, oldest first. */
-  chats: ChatRequest[];
+  /** Every request without a mark on the page, oldest asked first. */
+  requests: Array<LensRequest>;
+  /** Where the record is. */
+  record: RecordKeeping;
+  /** The cells the requests sheet names, by ID, with each name or null. */
+  cellNames: CellNames;
   css: string;
-  protocol: LensProtocolClient;
+  protocol: LensProtocol;
   selector: TargetSelector;
 };
 
 export function useLensModel(ownerWindow: Window): LensModel {
   const model = useModel<LensModelFields>();
   const state = useModelValue(model, "_state", parseLensState);
-  const history = useModelValue(model, "_history", parseHistoryTrait);
-  const chats = useModelValue(model, "_chats", parseChatsTrait);
+  const requests = useModelValue(model, "_requests", parseRequestsTrait);
+  const record = useModelValue(model, "_record", parseRecordTrait);
+  const cellNames = useModelValue(model, "_cell_names", parseCellNamesTrait);
   const selector = useModelValue(model, "_selector", parseTargetSelector);
   const css = useModelValue(model, "_css", parseCss);
-  const protocol = useMemo(() => new LensProtocolClient(model, ownerWindow), [model, ownerWindow]);
+  const protocol = useMemo<LensProtocol>(
+    () => new LensProtocolClient(model, ownerWindow),
+    [model, ownerWindow],
+  );
 
   useEffect(() => {
     protocol.start();
     return () => protocol.dispose();
   }, [protocol]);
 
-  return { state, history, chats, css, protocol, selector };
+  return { state, requests, record, cellNames, css, protocol, selector };
 }
 
 function parseCss(value: string | undefined): string {
@@ -80,12 +97,16 @@ function acceptedValue<Key extends keyof LensModelFields, Value>(
   let accepted: { value: Value } | null = null;
   return () => {
     const next = model.get(key);
-    if (accepted && next === raw) return accepted.value;
+    if (accepted && next === raw) {
+      return accepted.value;
+    }
     raw = next;
     try {
       accepted = { value: parse(next) };
     } catch (error) {
-      if (!accepted) throw error;
+      if (!accepted) {
+        throw error;
+      }
       console.warn(`marimo-lens: ignored an invalid ${key} value`, error);
     }
     return accepted.value;

@@ -1,32 +1,27 @@
 import type {
+  CaptureViewIdentity,
   ClientCommand,
   LensResponse,
   LensState,
   OutputCaptureCommand,
   OutputCaptureImage,
   TransportValue,
-  WIDGET_TRANSPORT_VERSION,
+  OutputCaptureReadinessEvent,
 } from "@marimo-lens/protocol";
 
-type OutputCaptureReadinessEvent = {
-  protocol: "marimo-lens.event";
-  version: typeof WIDGET_TRANSPORT_VERSION;
-  type: "output.capture.ready" | "output.capture.unready";
-  payload: Readonly<Record<string, never>>;
-};
-
 type WidgetOutboundMessage = ClientCommand | LensResponse | OutputCaptureReadinessEvent;
-type WidgetMessageHandler = (message: TransportValue, buffers: DataView[]) => void;
+type WidgetMessageHandler = (message: TransportValue, buffers: Array<DataView>) => void;
 
 export type LensWidgetModel = {
   get(key: "_state"): LensState;
   on(eventName: "msg:custom", handler: WidgetMessageHandler): void;
   off(eventName: "msg:custom", handler: WidgetMessageHandler): void;
+  /** Hand a message to the host, which may answer with a promise that rejects when delivery fails. */
   send(
     message: WidgetOutboundMessage,
     callbacks?: undefined,
-    buffers?: ArrayBuffer[] | ArrayBufferView[],
-  ): void;
+    buffers?: Array<ArrayBuffer> | Array<ArrayBufferView>,
+  ): void | Promise<void>;
 };
 
 export type OutputCaptureAsset = Readonly<{
@@ -38,3 +33,9 @@ export type OutputCaptureHandler = (
   command: OutputCaptureCommand,
   signal: AbortSignal,
 ) => Promise<OutputCaptureAsset>;
+
+/**
+ * Reads the document a capturing view renders in now and the keys its host
+ * gave it, which the kernel matches to choose the one view that captures.
+ */
+export type OutputCaptureView = () => Omit<CaptureViewIdentity, "viewId">;

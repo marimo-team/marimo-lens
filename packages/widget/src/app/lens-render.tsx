@@ -13,19 +13,19 @@ declare global {
   }
 }
 
-export function createLensRender(Content: ComponentType): Render {
-  function MarimoLens() {
-    const lensId = useModel<{ _lens_id: string }>().get("_lens_id");
-    return (
-      <LensViewOwner lensId={lensId}>
-        <LensErrorBoundary>
-          <Content />
-        </LensErrorBoundary>
-      </LensViewOwner>
-    );
-  }
+function MarimoLens({ Content }: { Content: ComponentType }) {
+  const { lens } = useModel<{ _display: { lens: string } }>().get("_display");
+  return (
+    <LensViewOwner lensId={lens}>
+      <LensErrorBoundary>
+        <Content />
+      </LensErrorBoundary>
+    </LensViewOwner>
+  );
+}
 
-  const render = createRender(MarimoLens);
+export function createLensRender(Content: ComponentType): Render {
+  const render = createRender(() => <MarimoLens Content={Content} />);
   return (props) =>
     props.el.ownerDocument.defaultView?.__MARIMO_STATIC__ ? undefined : render(props);
 }

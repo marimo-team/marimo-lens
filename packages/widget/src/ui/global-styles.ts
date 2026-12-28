@@ -16,25 +16,33 @@ export function acquireLensGlobalStyles(ownerDocument: Document, css: string): (
   const registry = styleRegistry(ownerDocument);
   if (!registry.element.isConnected) {
     registry.element.setAttribute("data-marimo-lens-ui", "true");
-    ownerDocument.head.appendChild(registry.element);
+    ownerDocument.head.append(registry.element);
   }
   registry.element.textContent = css;
   registry.owners += 1;
   let released = false;
 
   return () => {
-    if (released) return;
+    if (released) {
+      return;
+    }
     released = true;
     registry.owners = Math.max(0, registry.owners - 1);
-    if (registry.owners > 0) return;
+    if (registry.owners > 0) {
+      return;
+    }
     registry.element.remove();
-    if (ownerDocument[STYLE_REGISTRY] === registry) delete ownerDocument[STYLE_REGISTRY];
+    if (ownerDocument[STYLE_REGISTRY] === registry) {
+      delete ownerDocument[STYLE_REGISTRY];
+    }
   };
 }
 
 function styleRegistry(ownerDocument: Document): StyleRegistry {
   const existing = ownerDocument[STYLE_REGISTRY];
-  if (existing) return existing;
+  if (existing) {
+    return existing;
+  }
 
   const existingElement = ownerDocument.getElementById(STYLE_ID);
   const element = isStyleElement(existingElement)
@@ -49,9 +57,5 @@ function styleRegistry(ownerDocument: Document): StyleRegistry {
 }
 
 function isStyleElement(element: HTMLElement | null): element is HTMLStyleElement {
-  if (!element) return false;
-  const StyleElementClass = element.ownerDocument.defaultView?.HTMLStyleElement;
-  return StyleElementClass
-    ? element instanceof StyleElementClass
-    : element.localName.toLowerCase() === "style";
+  return element?.namespaceURI === "http://www.w3.org/1999/xhtml" && element.localName === "style";
 }

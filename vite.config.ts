@@ -14,25 +14,37 @@ const widgetLayers = [
   "styles",
   "anywidget",
   "notebook",
+  "hooks",
   "ui",
   "selection",
   "context",
-  "history",
   "transient",
+  "receipts",
+  "resolved",
   "dock",
   "app",
 ];
 
-const widgetLayerRules: Array<OxlintOverride> = widgetLayers.slice(0, -1).map((layer, index) => ({
+// The playground renders the widget against scenarios, so no widget source
+// may depend on it.
+const playground = {
+  group: ["**/playground/*"],
+  message: "The widget's source never imports the playground.",
+};
+
+const widgetLayerRules: Array<OxlintOverride> = widgetLayers.map((layer, index) => ({
   files: [`packages/widget/src/${layer}/**`],
   rules: {
     "no-restricted-imports": [
       "error",
       {
-        patterns: widgetLayers.slice(index + 1).map((higher) => ({
-          group: [`@/${higher}/*`, `../${higher}/*`, `../../${higher}/*`, `../../../${higher}/*`],
-          message: `${layer}/ sits below ${higher}/ in the widget layers.`,
-        })),
+        patterns: [
+          ...widgetLayers.slice(index + 1).map((higher) => ({
+            group: [`@/${higher}/*`, `../${higher}/*`, `../../${higher}/*`, `../../../${higher}/*`],
+            message: `${layer}/ sits below ${higher}/ in the widget layers.`,
+          })),
+          playground,
+        ],
       },
     ],
   },
@@ -95,47 +107,30 @@ export default defineConfig({
     overrides: [
       ...widgetLayerRules,
       {
-        // These sources predate the preset.
-        files: ["packages/{widget,protocol,image-capture}/**", "apps/{docs,e2e}/**"],
+        files: ["apps/docs/.vitepress/config.mts"],
         rules: {
-          "@nkzw/no-instanceof": "off",
-          "@nkzw/require-use-effect-arguments": "off",
-          curly: "off",
-          eqeqeq: "off",
           "import/consistent-type-specifier-style": "off",
-          "import/no-namespace": "off",
-          "no-console": "off",
-          "no-promise-executor-return": "off",
-          "prefer-const": "off",
-          "preserve-caught-error": "off",
-          "quality/no-array-filter-map": "off",
-          "react/button-has-type": "off",
-          "typescript/array-type": "off",
-          "typescript/consistent-type-imports": "off",
-          "typescript/no-non-null-assertion": "off",
-          "typescript/no-unnecessary-type-assertion": "off",
-          "typescript/no-unsafe-argument": "off",
           "typescript/no-unsafe-assignment": "off",
-          "typescript/no-unsafe-return": "off",
           "typescript/no-unsafe-type-assertion": "off",
-          "typescript/switch-exhaustiveness-check": "off",
-          "typescript/use-unknown-in-catch-callback-variable": "off",
-          "unicorn/catch-error-name": "off",
-          "unicorn/consistent-function-scoping": "off",
-          "unicorn/no-array-fill-with-reference-type": "off",
-          "unicorn/numeric-separators-style": "off",
-          "unicorn/prefer-dom-node-append": "off",
-          "unicorn/prefer-set-has": "off",
-          "unicorn/prefer-string-raw": "off",
           "unicorn/prefer-string-replace-all": "off",
-          "vitest/no-conditional-expect": "off",
-          "vitest/require-mock-type-parameters": "off",
-          "vitest/require-to-throw-message": "off",
-          "vitest/valid-expect": "off",
         },
       },
       {
-        files: ["scripts/*.test.ts"],
+        // The widget reports invalid traits, ownership conflicts, and React render failures to the notebook console.
+        files: [
+          "packages/widget/src/anywidget/model.ts",
+          "packages/widget/src/app/lens-view-owner.tsx",
+          "packages/widget/src/app/lens-error-boundary.tsx",
+        ],
+        rules: { "no-console": "off" },
+      },
+      {
+        // Playwright evaluates these shadow-host lookups inside the page that owns the nodes.
+        files: ["apps/e2e/tests/editor.spec.ts", "apps/e2e/tests/lens.spec.ts"],
+        rules: { "@nkzw/no-instanceof": "off" },
+      },
+      {
+        files: ["scripts/*.test.ts", "apps/e2e/host/*.test.ts"],
         // Effect tests register assertions with it.effect.
         rules: {
           "vitest/no-standalone-expect": ["error", { additionalTestBlockFunctions: ["it.effect"] }],
@@ -190,10 +185,10 @@ export default defineConfig({
             "pyproject.toml",
             ".python-version",
             "packages/marimo-lens/**",
-            "packages/protocol/tests/**",
             "skills/**",
-            "docs/**",
-            "examples/**",
+            "development_docs/**",
+            "tests/host-protocol/fixtures/**",
+            "packages/widget/src/notebook/document-identity.cases.json",
             "!packages/marimo-lens/dist/**",
             "!packages/marimo-lens/node_modules/**",
             "!**/__pycache__/**",

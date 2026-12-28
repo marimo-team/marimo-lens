@@ -4,7 +4,9 @@ import { useLayoutEffect, useState } from "react";
 
 import type { NotebookDomAdapter } from "@/notebook/notebook-dom";
 
-import { anchorCenter, attachToNestedScroll, type ScrollAttachment } from "./anchor";
+import type { ScrollAttachment } from "./anchor";
+
+import { anchorCenter, anchorToViewport, attachToNestedScroll } from "./anchor";
 
 type ScrollAttachmentState = {
   output: HTMLElement;
@@ -44,7 +46,7 @@ function createScrollAttachmentState(
     contentRevision: dom.contentRevision(output),
     target,
     attachment: target
-      ? attachToNestedScroll(output, target)
+      ? attachToNestedScroll(output, target, anchorToViewport(output, anchor))
       : { frames: [], ancestorBaselines: [] },
   };
 }
@@ -66,7 +68,12 @@ function refreshScrollAttachmentState(
       ? attachmentTarget(dom, output, anchor)
       : current.target;
   const attachment = target
-    ? attachToNestedScroll(output, target, reset ? undefined : current.attachment)
+    ? attachToNestedScroll(
+        output,
+        target,
+        anchorToViewport(output, anchor),
+        reset ? undefined : current.attachment,
+      )
     : { frames: [], ancestorBaselines: [] };
   if (
     !reset &&

@@ -1,8 +1,8 @@
-import * as stylex from "@stylexjs/stylex";
+import { create } from "@stylexjs/stylex";
 
 import { colors, fonts } from "./tokens.stylex";
 
-export const rootStyles = stylex.create({
+export const rootStyles = create({
   base: {
     all: "initial",
     color: colors.foreground,

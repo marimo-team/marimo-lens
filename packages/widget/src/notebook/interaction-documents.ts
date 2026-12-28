@@ -1,6 +1,12 @@
 import type { ViewportPoint } from "@/notebook/types";
 
-import { containsOpenTree, descendantElements, someOpenTreeElement } from "@/notebook/open-tree";
+import {
+  isElement,
+  containsOpenTree,
+  descendantElements,
+  someOpenTreeElement,
+} from "@/notebook/open-tree";
+import { isHTMLElement } from "@/notebook/target-surface";
 
 export type InteractionSurface = {
   document: Document;
@@ -10,12 +16,16 @@ export type InteractionSurface = {
 export type InteractionSurfaceOptions = {
   includeTargetFrames: boolean;
   lockSelectionGestures: boolean;
-  targetRoots: () => readonly HTMLElement[];
+  targetRoots: () => ReadonlyArray<HTMLElement>;
 };
 
+// A swipe over a target scrolls the page while Select is on. Lens stops the
+// scroll itself once a press has held long enough to draw.
+const TOUCH_ACTION = "manipulation";
+
 type OpenTreeScan = {
-  frames: HTMLIFrameElement[];
-  shadows: ShadowRoot[];
+  frames: Array<HTMLIFrameElement>;
+  shadows: Array<ShadowRoot>;
 };
 
 export function observeInteractionSurfaces(
@@ -23,7 +33,9 @@ export function observeInteractionSurfaces(
   options: InteractionSurfaceOptions,
   attach: (surface: InteractionSurface) => () => void,
 ): () => void {
-  if (!options.includeTargetFrames) return attach({ document: ownerDocument, frame: null });
+  if (!options.includeTargetFrames) {
+    return attach({ document: ownerDocument, frame: null });
+  }
 
   const attached = new Map<Document, () => void>();
   const boundaries = new Set<HTMLIFrameElement>();
@@ -38,16 +50,19 @@ export function observeInteractionSurfaces(
     let structureChanged = false;
     let attributesChanged = false;
     for (const record of records) {
-      const element =
-        record.target instanceof ownerWindow.Element ? record.target : record.target.parentElement;
-      if (element?.closest("[data-marimo-lens-ui]")) continue;
-      if (element?.shadowRoot && !observedRoots.has(element.shadowRoot)) structureChanged = true;
+      const element = isElement(record.target) ? record.target : record.target.parentElement;
+      if (element?.closest("[data-marimo-lens-ui]")) {
+        continue;
+      }
+      if (element?.shadowRoot && !observedRoots.has(element.shadowRoot)) {
+        structureChanged = true;
+      }
       if (record.type === "childList") {
         structureChanged ||=
           tree === null ||
           [...record.addedNodes].some(holdsFrameOrShadow) ||
           (record.removedNodes.length > 0 && scanLostNodes(tree));
-      } else if (record.type === "attributes" && element instanceof ownerWindow.HTMLElement) {
+      } else if (record.type === "attributes" && isHTMLElement(element)) {
         // Only an attribute on a frame or one of its ancestors can move it into or out of a target.
         attributesChanged ||=
           options.lockSelectionGestures ||
@@ -55,16 +70,24 @@ export function observeInteractionSurfaces(
           tree.frames.some((frame) => containsOpenTree(element, frame));
       }
     }
-    if (structureChanged) tree = null;
-    if (!structureChanged && !attributesChanged) return;
-    if (tree?.frames.length === 0 && !options.lockSelectionGestures) return;
+    if (structureChanged) {
+      tree = null;
+    }
+    if (!structureChanged && !attributesChanged) {
+      return;
+    }
+    if (tree?.frames.length === 0 && !options.lockSelectionGestures) {
+      return;
+    }
     scheduleRefresh();
   });
   let refreshFrame = 0;
   let disposed = false;
 
   function scheduleRefresh() {
-    if (disposed || refreshFrame) return;
+    if (disposed || refreshFrame) {
+      return;
+    }
     refreshFrame = ownerWindow.requestAnimationFrame(() => {
       refreshFrame = 0;
       refresh();
@@ -72,7 +95,9 @@ export function observeInteractionSurfaces(
   }
 
   function observeRoot(root: Node) {
-    if (observedRoots.has(root)) return;
+    if (observedRoots.has(root)) {
+      return;
+    }
     observedRoots.add(root);
     observer.observe(root, { attributes: true, childList: true, subtree: true });
   }
@@ -83,11 +108,15 @@ export function observeInteractionSurfaces(
       observer.disconnect();
       observedRoots.clear();
     }
-    for (const root of currentRoots) observeRoot(root);
+    for (const root of currentRoots) {
+      observeRoot(root);
+    }
   }
 
   function refresh() {
-    if (disposed) return;
+    if (disposed) {
+      return;
+    }
     const scan = (tree ??= scanOpenTree(ownerDocument));
     const targets =
       scan.frames.length > 0 || options.lockSelectionGestures
@@ -99,12 +128,16 @@ export function observeInteractionSurfaces(
     const surfaces = discoverInteractionSurfaces(ownerDocument, frames);
     const currentDocuments = new Set(surfaces.map((surface) => surface.document));
     for (const [surfaceDocument, detach] of attached) {
-      if (currentDocuments.has(surfaceDocument)) continue;
+      if (currentDocuments.has(surfaceDocument)) {
+        continue;
+      }
       detach();
       attached.delete(surfaceDocument);
     }
     for (const surface of surfaces) {
-      if (!attached.has(surface.document)) attached.set(surface.document, attach(surface));
+      if (!attached.has(surface.document)) {
+        attached.set(surface.document, attach(surface));
+      }
     }
 
     const currentFrames = new Set(frames);
@@ -113,12 +146,16 @@ export function observeInteractionSurfaces(
       : [];
     const currentBoundaries = new Set(boundaryFrames);
     for (const frame of boundaries) {
-      if (currentBoundaries.has(frame)) continue;
+      if (currentBoundaries.has(frame)) {
+        continue;
+      }
       delete frame.dataset.marimoLensPointerBoundary;
       boundaries.delete(frame);
     }
     for (const frame of boundaryFrames) {
-      if (boundaries.has(frame)) continue;
+      if (boundaries.has(frame)) {
+        continue;
+      }
       frame.dataset.marimoLensPointerBoundary = "true";
       boundaries.add(frame);
     }
@@ -130,12 +167,16 @@ export function observeInteractionSurfaces(
     syncInlineStyleLocks(hitTargetLocks, hitTargets, "pointer-events", "auto");
 
     for (const frame of frameLoadListeners) {
-      if (currentFrames.has(frame)) continue;
+      if (currentFrames.has(frame)) {
+        continue;
+      }
       frame.removeEventListener("load", scheduleRefresh);
       frameLoadListeners.delete(frame);
     }
     for (const frame of frames) {
-      if (frameLoadListeners.has(frame)) continue;
+      if (frameLoadListeners.has(frame)) {
+        continue;
+      }
       frame.addEventListener("load", scheduleRefresh);
       frameLoadListeners.add(frame);
     }
@@ -145,10 +186,12 @@ export function observeInteractionSurfaces(
       : new Set<HTMLElement>();
     if (options.lockSelectionGestures) {
       for (const surface of surfaces) {
-        if (surface.frame) touchTargets.add(surface.document.documentElement);
+        if (surface.frame) {
+          touchTargets.add(surface.document.documentElement);
+        }
       }
     }
-    syncInlineStyleLocks(touchActionLocks, touchTargets, "touch-action", "none");
+    syncInlineStyleLocks(touchActionLocks, touchTargets, "touch-action", TOUCH_ACTION);
 
     syncObservedRoots(new Set<Node>([ownerDocument.body, ...scan.shadows]));
   }
@@ -157,16 +200,24 @@ export function observeInteractionSurfaces(
 
   return () => {
     disposed = true;
-    if (refreshFrame) ownerWindow.cancelAnimationFrame(refreshFrame);
+    if (refreshFrame) {
+      ownerWindow.cancelAnimationFrame(refreshFrame);
+    }
     observer.disconnect();
     observedRoots.clear();
     tree = null;
-    for (const detach of attached.values()) detach();
-    for (const frame of boundaries) delete frame.dataset.marimoLensPointerBoundary;
-    for (const frame of frameLoadListeners) frame.removeEventListener("load", scheduleRefresh);
+    for (const detach of attached.values()) {
+      detach();
+    }
+    for (const frame of boundaries) {
+      delete frame.dataset.marimoLensPointerBoundary;
+    }
+    for (const frame of frameLoadListeners) {
+      frame.removeEventListener("load", scheduleRefresh);
+    }
     syncInlineStyleLocks(hitTargetLocks, new Set(), "pointer-events", "auto");
     syncInlineStyleLocks(pointerEventLocks, new Set(), "pointer-events", "none");
-    syncInlineStyleLocks(touchActionLocks, new Set(), "touch-action", "none");
+    syncInlineStyleLocks(touchActionLocks, new Set(), "touch-action", TOUCH_ACTION);
   };
 }
 
@@ -174,7 +225,9 @@ export function parentViewportPoint(
   event: PointerEvent,
   frame: HTMLIFrameElement | null,
 ): ViewportPoint {
-  if (!frame) return { x: event.clientX, y: event.clientY };
+  if (!frame) {
+    return { x: event.clientX, y: event.clientY };
+  }
   const bounds = frame.getBoundingClientRect();
   const scaleX = frame.offsetWidth > 0 ? bounds.width / frame.offsetWidth : 1;
   const scaleY = frame.offsetHeight > 0 ? bounds.height / frame.offsetHeight : 1;
@@ -188,7 +241,9 @@ export function iframeAtPoint(point: ViewportPoint, target: HTMLElement): HTMLIF
   const frames = scanOpenTree(target).frames;
   for (let index = frames.length - 1; index >= 0; index -= 1) {
     const frame = frames[index];
-    if (!frame) continue;
+    if (!frame) {
+      continue;
+    }
     const bounds = frame.getBoundingClientRect();
     if (
       point.x >= bounds.left &&
@@ -204,24 +259,30 @@ export function iframeAtPoint(point: ViewportPoint, target: HTMLElement): HTMLIF
 
 function discoverInteractionSurfaces(
   ownerDocument: Document,
-  frames: HTMLIFrameElement[],
-): InteractionSurface[] {
-  const surfaces: InteractionSurface[] = [{ document: ownerDocument, frame: null }];
+  frames: Array<HTMLIFrameElement>,
+): Array<InteractionSurface> {
+  const surfaces: Array<InteractionSurface> = [{ document: ownerDocument, frame: null }];
   for (const frame of frames) {
     const childDocument = frameDocument(frame);
-    if (childDocument) surfaces.push({ document: childDocument, frame });
+    if (childDocument) {
+      surfaces.push({ document: childDocument, frame });
+    }
   }
   return surfaces;
 }
 
 /** List the iframes and open shadow roots below `root`, across open shadow trees. */
 export function scanOpenTree(root: ParentNode): OpenTreeScan {
-  const frames: HTMLIFrameElement[] = [];
-  const shadows: ShadowRoot[] = [];
+  const frames: Array<HTMLIFrameElement> = [];
+  const shadows: Array<ShadowRoot> = [];
   const visit = (tree: Node) => {
     for (const element of descendantElements(tree)) {
-      if (isIFrameElement(element)) frames.push(element);
-      if (!element.shadowRoot) continue;
+      if (isIFrameElement(element)) {
+        frames.push(element);
+      }
+      if (!element.shadowRoot) {
+        continue;
+      }
       shadows.push(element.shadowRoot);
       visit(element.shadowRoot);
     }
@@ -231,19 +292,20 @@ export function scanOpenTree(root: ParentNode): OpenTreeScan {
 }
 
 function isIFrameElement(element: Element): element is HTMLIFrameElement {
-  return (
-    element.localName === "iframe" &&
-    element instanceof requireOwnerWindow(element.ownerDocument).HTMLIFrameElement
-  );
+  return element.localName === "iframe" && isHTMLElement(element);
 }
 
 /** Return whether an added node brings an iframe or an open shadow root. */
-function holdsFrameOrShadow(node: Node): boolean {
-  if (node.nodeType !== Node.ELEMENT_NODE) return false;
-  // SAFETY: the node type was checked above.
-  const element = node as Element;
-  if (element.localName === "iframe" || element.shadowRoot) return true;
-  if (element.querySelector("iframe")) return true;
+function holdsFrameOrShadow(element: Node): boolean {
+  if (!isElement(element)) {
+    return false;
+  }
+  if (element.localName === "iframe" || element.shadowRoot) {
+    return true;
+  }
+  if (element.querySelector("iframe")) {
+    return true;
+  }
   return someOpenTreeElement(element, (descendant) => descendant.shadowRoot !== null);
 }
 
@@ -257,36 +319,25 @@ function scanLostNodes(tree: OpenTreeScan): boolean {
 
 type InlineStyleValue = { value: string; priority: string };
 
-/** Own the hovered leaf's cursor, including native widget shadow-root content. */
-export function createSelectionCursor(): (element: Element | null) => void {
-  const locks = new Map<HTMLElement | SVGElement, InlineStyleValue>();
-  return (element) => {
-    const window = element?.ownerDocument.defaultView;
-    const current = new Set<HTMLElement | SVGElement>();
-    if (
-      window &&
-      element?.isConnected &&
-      (element instanceof window.HTMLElement || element instanceof window.SVGElement)
-    )
-      current.add(element);
-    syncInlineStyleLocks(locks, current, "cursor", "crosshair");
-  };
-}
-
-function syncInlineStyleLocks<T extends HTMLElement | SVGElement>(
-  locks: Map<T, InlineStyleValue>,
-  current: Set<T>,
+function syncInlineStyleLocks(
+  locks: Map<HTMLElement, InlineStyleValue>,
+  current: Set<HTMLElement>,
   property: string,
   value: string,
 ): void {
   for (const [element, previous] of locks) {
-    if (current.has(element)) continue;
+    if (current.has(element)) {
+      continue;
+    }
     if (
       element.style.getPropertyValue(property) === value &&
       element.style.getPropertyPriority(property) === "important"
     ) {
-      if (previous.value) element.style.setProperty(property, previous.value, previous.priority);
-      else element.style.removeProperty(property);
+      if (previous.value) {
+        element.style.setProperty(property, previous.value, previous.priority);
+      } else {
+        element.style.removeProperty(property);
+      }
     }
     locks.delete(element);
   }
@@ -295,8 +346,9 @@ function syncInlineStyleLocks<T extends HTMLElement | SVGElement>(
       locks.has(element) &&
       element.style.getPropertyValue(property) === value &&
       element.style.getPropertyPriority(property) === "important"
-    )
+    ) {
       continue;
+    }
     locks.set(element, {
       value: element.style.getPropertyValue(property),
       priority: element.style.getPropertyPriority(property),
@@ -315,6 +367,8 @@ function frameDocument(frame: HTMLIFrameElement): Document | null {
 
 function requireOwnerWindow(ownerDocument: Document): Window & typeof globalThis {
   const ownerWindow = ownerDocument.defaultView;
-  if (!ownerWindow) throw new Error("Lens interaction requires a browser window");
+  if (!ownerWindow) {
+    throw new Error("Lens interaction requires a browser window");
+  }
   return ownerWindow;
 }
