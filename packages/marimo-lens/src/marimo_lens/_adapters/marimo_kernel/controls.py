@@ -12,8 +12,8 @@ from typing import Any
 
 import anywidget
 
-from .._notebook import controls
-from .._notebook.controls import (
+from ..._core.notebook import controls
+from ..._core.notebook.controls import (
     MAX_CONTROL_CELL_IDS,
     MAX_CONTROL_NODES,
     RuntimeControl,
@@ -23,7 +23,7 @@ from .._notebook.controls import (
     safe_value,
     type_name,
 )
-from .._notebook.snapshot import RuntimeCell
+from ..._core.notebook.snapshot import RuntimeCell
 from .kernel import RuntimeReadError, read_namespace_value
 
 
@@ -266,15 +266,13 @@ def _read_ui_widget(value: Any) -> Any:
 
 
 def _is_ui_element(value: Any) -> bool:
-    try:
-        from marimo._plugins.ui._core.ui_element import UIElement
-    except ImportError:
-        return False
+    from marimo._plugins.ui._core.ui_element import UIElement
+
     return isinstance(value, UIElement)
 
 
 def _ui_metadata(value: Any) -> tuple[str, str, Mapping[str, Any], bool]:
-    # Private marimo descriptors can fail independently across supported versions.
+    # A UI element subclass can break or replace these private marimo fields.
     try:
         component, label, init_args = _read_ui_metadata(value)
     except _ControlReadError:
