@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import pytest
-from marimo_lens._notebook import provenance as provenance_module
-from marimo_lens._notebook.provenance import resolve_provenance
+from marimo_lens._core.notebook import provenance as provenance_module
+from marimo_lens._core.notebook.provenance import resolve_provenance
 
 from tests.support.factories import cell, snapshot
 
@@ -44,7 +44,12 @@ def test_provenance_keeps_topological_order_and_dag_roles() -> None:
     assert roles["cell-view"] == ("producer",)
     assert roles["cell-data-a"] == ("upstream",)
     assert roles["cell-source"] == ("upstream",)
-    assert provenance.referenced_names == frozenset({"data", "source"})
+    assert provenance.steps == {
+        "cell-view": 0,
+        "cell-data-a": 1,
+        "cell-data-b": 1,
+        "cell-source": 2,
+    }
 
 
 def test_provenance_prioritizes_selected_cell_and_reports_limits(
@@ -103,5 +108,4 @@ def test_provenance_bounds_reported_omissions_and_keeps_full_relevance(
 
     assert len(provenance.omitted_cell_ids) == 16
     assert provenance.omitted_cell_count == 999
-    assert len(provenance.referenced_names) == 1_000
-    assert "value-0" in provenance.referenced_names
+    assert provenance.steps["cell-0"] == 999

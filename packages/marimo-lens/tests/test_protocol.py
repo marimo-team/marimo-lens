@@ -1,19 +1,25 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import pathlib
+import re
 from typing import Any
 
 import pytest
-from marimo_lens._protocol.codec import (
+from marimo_lens._adapters.anywidget.protocol.codec import (
+    BrowserView,
     ProtocolError,
     capture_command,
     error_response,
+    parse_capture_browser_event,
     parse_capture_response,
     parse_command,
     request_id_from,
 )
-from marimo_lens._protocol.messages import PROTOCOL_VERSION
-from marimo_lens._schema.model import dump_model
+from marimo_lens._adapters.anywidget.protocol.messages import PROTOCOL_VERSION
+from marimo_lens._core.schema.model import dump_model
+from marimo_lens._core.schema.selection import Selection
 
 from tests.support.factories import png, selection, snapshot_metadata
 
@@ -38,6 +44,7 @@ def _put(
         "selection": value,
         "expectedRevision": revision,
         "imageAction": image_action,
+        "commit": False,
     }
 
 
@@ -136,12 +143,11 @@ def _without(content: dict[str, Any], field: str) -> dict[str, Any]:
             [],
             id="delete",
         ),
-        pytest.param("selections.clear", {"expectedRevision": 4}, [], id="clear"),
         pytest.param(
             "selection.reopen",
             {
                 "selectionId": "selection-1",
-                "resolvedAt": "2026-10-21T10:01:00+00:00",
+                "opening": "e-opening-1",
                 "documentId": "document-2",
                 "documentPath": "/",
                 "expectedRevision": 5,
@@ -149,10 +155,21 @@ def _without(content: dict[str, Any], field: str) -> dict[str, Any]:
             [],
             id="reopen",
         ),
-        pytest.param("history.refresh", {}, [], id="history-refresh"),
-        pytest.param("history.image", {"sha256": "a" * 64}, [], id="history-image"),
         pytest.param(
-            "snapshot.get", {"selectionId": "selection-1"}, [], id="snapshot-get"
+            "standing.set",
+            {"requestId": "selection-1", "opening": "open-1", "standing": "confirmed"},
+            [],
+            id="answer-question",
+        ),
+        pytest.param("image.get", {"sha256": "a" * 64}, [], id="image-get"),
+        pytest.param(
+            "related.get", {"selectionId": "selection-1"}, [], id="related-get"
+        ),
+        pytest.param(
+            "request.read",
+            {"opening": "e-opening-1"},
+            [],
+            id="read-request",
         ),
     ],
 )
@@ -216,7 +233,11 @@ def test_parse_command_accepts_each_supported_payload(
         pytest.param(
             _command(
                 "selection.put",
-                {"selection": selection(snapshot=IMAGE), "imageAction": "replace"},
+                {
+                    "selection": selection(snapshot=IMAGE),
+                    "imageAction": "replace",
+                    "commit": False,
+                },
             ),
             [DATA],
             "invalid_request",
@@ -372,10 +393,37 @@ def test_parse_command_accepts_each_supported_payload(
             id="unknown-command",
         ),
         pytest.param(
-            _command("history.image", {"sha256": "../../secrets"}),
+            _command("image.get", {"sha256": "../../secrets"}),
             [],
             "invalid_request",
             id="image-digest-path",
+        ),
+        pytest.param(
+            _command(
+                "selection.reopen",
+                {
+                    "selectionId": "selection-1",
+                    "opening": None,
+                    "documentId": "document-2",
+                    "documentPath": "/",
+                    "expectedRevision": 5,
+                },
+            ),
+            [],
+            "invalid_request",
+            id="reopen-with-null-opening",
+        ),
+        pytest.param(
+            _command("standing.set", {"requestId": "selection-1", "opening": "open-1"}),
+            [],
+            "invalid_request",
+            id="answer-without-standing",
+        ),
+        pytest.param(
+            _command("request.read", {"requestId": "selection-1"}),
+            [],
+            "invalid_request",
+            id="read-without-opening",
         ),
     ],
 )
@@ -429,19 +477,83 @@ def test_dom_targets_list_their_cells_in_one_order() -> None:
     }
 
 
-def test_output_capture_uses_a_separate_outgoing_command_path() -> None:
-    command = capture_command(request_id="request-1", cell_id="cell-view")
+def test_output_capture_addresses_one_view_on_a_separate_command_path() -> None:
+    command = capture_command(
+        request_id="request-1", cell_id="cell-view", view_id="view-1"
+    )
 
     assert command == {
         "protocol": "marimo-lens.command",
         "version": PROTOCOL_VERSION,
         "requestId": "request-1",
         "type": "output.capture",
-        "payload": {"outputCellId": "cell-view"},
+        "payload": {"viewId": "view-1", "outputCellId": "cell-view"},
     }
     with pytest.raises(ProtocolError) as raised:
         parse_command(command, [])
     assert raised.value.code == "unsupported_command"
+
+
+def test_a_ready_view_names_its_document_and_host_keys() -> None:
+    ready = {
+        "protocol": "marimo-lens.event",
+        "version": PROTOCOL_VERSION,
+        "type": "output.capture.ready",
+        "payload": {
+            "viewId": "view-1",
+            "documentId": "document:page",
+            "documentPath": "/apps/sales",
+            "viewKey": "studio:sales",
+            "sourceKey": "sales.py",
+        },
+    }
+
+    event = parse_capture_browser_event(ready, [])
+
+    assert event is not None
+    assert event.view == BrowserView(
+        "view-1",
+        {
+            "documentId": "document:page",
+            "documentPath": "/apps/sales",
+            "viewKey": "studio:sales",
+            "sourceKey": "sales.py",
+        },
+    )
+    released = parse_capture_browser_event(
+        {**ready, "type": "output.capture.unready", "payload": {"viewId": "view-1"}},
+        [],
+    )
+    assert released is not None
+    assert (released.view_id, released.view) == ("view-1", None)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"viewId": "view-1", "documentPath": "/"},
+        {
+            "viewId": "view-1",
+            "documentId": "document:page",
+            "documentPath": "/",
+            "viewKey": " ",
+        },
+    ],
+    ids=["no-document", "blank-view-key"],
+)
+def test_a_ready_view_without_a_valid_identity_is_refused(
+    payload: dict[str, Any],
+) -> None:
+    with pytest.raises(ProtocolError):
+        parse_capture_browser_event(
+            {
+                "protocol": "marimo-lens.event",
+                "version": PROTOCOL_VERSION,
+                "type": "output.capture.ready",
+                "payload": payload,
+            },
+            [],
+        )
 
 
 def _capture_response(*, ok: bool, **payload: Any) -> dict[str, Any]:
@@ -451,7 +563,7 @@ def _capture_response(*, ok: bool, **payload: Any) -> dict[str, Any]:
         "requestId": "request-1",
         "ok": ok,
         "revision": 4,
-        "payload": {"outputCellId": "cell-view", **payload},
+        "payload": {"outputCellId": "cell-view", "viewId": "view-1", **payload},
     }
 
 
@@ -538,3 +650,44 @@ def test_error_responses_bound_untrusted_text() -> None:
 )
 def test_invalid_request_id_is_not_echoed(request_id: str) -> None:
     assert request_id_from({"requestId": request_id}) is None
+
+
+CONTRACTS = (
+    pathlib.Path(__file__).resolve().parents[3] / "packages/protocol/src/contracts"
+)
+
+
+def test_python_and_typescript_speak_the_same_protocol_version() -> None:
+    source = (CONTRACTS / "transport.ts").read_text(encoding="utf-8")
+    match = re.search(r"WIDGET_TRANSPORT_VERSION = (\d+);", source)
+
+    assert match is not None
+    assert int(match[1]) == PROTOCOL_VERSION
+
+
+def test_python_and_typescript_name_the_same_analyst() -> None:
+    source = (CONTRACTS / "selection.ts").read_text(encoding="utf-8")
+    match = re.search(r"ANALYST: Author = (\{.*?\});", source)
+
+    assert match is not None
+    analyst = json.loads(re.sub(r"(\w+):", r'"\1":', match[1]))
+    assert analyst == dump_model(
+        Selection.model_validate(
+            {**selection(), "snapshot": {"status": "pending"}}
+        ).author
+    )
+
+
+def test_browser_commands_require_their_wire_field_names() -> None:
+    with pytest.raises(ProtocolError):
+        parse_command(
+            _command(
+                "selection.activate", {"selection_id": "S1", "expectedRevision": 0}
+            ),
+            [],
+        )
+
+
+def test_an_optional_dom_hint_is_omitted_or_an_object() -> None:
+    with pytest.raises(ProtocolError):
+        parse_command(_command("selection.put", _put(_with(domHint=None))), [])

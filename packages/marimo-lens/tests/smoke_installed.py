@@ -3,25 +3,43 @@ from __future__ import annotations
 import pydoc
 import subprocess
 import sys
+import tempfile
 from importlib import import_module
 from importlib.metadata import distribution
 from pathlib import Path
-from types import SimpleNamespace
 
 import agent_plugins as ap
 import marimo._code_mode as code_mode
-import marimo_lens.agent
-from marimo_lens import (
-    ActivityHandle,
-    Lens,
-    LensContext,
-    LensError,
-    LensReferences,
-    NotebookReference,
-    SelectionReference,
-    __version__,
-)
-from marimo_lens.agent import MountedLens, add_lens_cell, connect
+import marimo_lens
+from marimo_lens import Lens, LensError, Request, __version__, evaluation, files, types
+
+PUBLIC_NAMES = [
+    "Author",
+    "Lens",
+    "LensError",
+    "Mark",
+    "Request",
+    "__version__",
+    "add_lens_cell",
+    "automatic_lens",
+    "connect",
+    "files",
+    "mount",
+    "mounted",
+    "skill",
+    "types",
+]
+NOTEBOOK = """\
+import marimo
+
+app = marimo.App()
+
+
+@app.cell
+def revenue_chart():
+    total = 42
+    return (total,)
+"""
 
 
 def verify_installed(expected_version: str) -> None:
@@ -59,8 +77,8 @@ def verify_installed(expected_version: str) -> None:
     if code_mode.capabilities().get("lens") != "marimo_lens._capability":
         raise SystemExit("Marimo code mode cannot discover the Lens capability")
 
-    plugin = marimo_lens.agent.plugin()
-    skill = marimo_lens.agent.skill()
+    plugin = ap.locate("marimo-lens")
+    skill = marimo_lens.skill()
     if plugin.manifest.name != "marimo-lens":
         raise SystemExit("The installed Agent Plugin manifest is not marimo-lens")
     if plugin.path.name != f"marimo_lens-{installed_version}.agent-plugin":
@@ -74,6 +92,7 @@ def verify_installed(expected_version: str) -> None:
         "references/targets.md",
         "references/selections.md",
         "references/workflow.md",
+        "references/notebook-files.md",
     }
     if {
         path.relative_to(skill.path).as_posix() for path in skill.files
@@ -84,23 +103,15 @@ def verify_installed(expected_version: str) -> None:
     if skill.frontmatter.splitlines()[0] != "name: marimo-lens":
         raise SystemExit("The installed Lens skill has invalid frontmatter")
     help_text = pydoc.plain(pydoc.render_doc(capability))
-    if str(plugin.path) not in help_text or str(skill / "SKILL.md") not in help_text:
-        raise SystemExit("Lens capability help cannot locate its packaged resources")
     if len(help_text) >= 10_000:
         raise SystemExit("Lens capability help exceeds its 10,000-character budget")
-    briefing = ap.read("marimo-lens")
-    instructions = capability.__doc__
-    inventory = briefing.split("```text\n", 1)[1].split("\n```", 1)[0]
-    if (
-        instructions is None
-        or inventory not in instructions
-        or skill.source not in instructions
-        or skill.source not in briefing
-        or any(line.strip() not in help_text for line in skill.body.splitlines())
-    ):
+    if any(line.strip() not in help_text for line in skill.body.splitlines()):
         raise SystemExit(
             "Lens capability help must expose the complete installed skill"
         )
+    briefing = ap.read("marimo-lens")
+    if skill.source not in briefing:
+        raise SystemExit("The installed Agent Plugin briefing omits the Lens skill")
     cli = subprocess.run(
         [sys.executable, "-m", "agent_plugins", "read", "marimo-lens"],
         capture_output=True,
@@ -129,51 +140,70 @@ def verify_installed(expected_version: str) -> None:
             "Installed marimo-lens license does not match the repository license"
         )
 
-    public_types = {
-        "Lens": Lens,
-        "LensContext": LensContext,
-        "LensError": LensError,
-        "LensReferences": LensReferences,
-        "MountedLens": MountedLens,
-        "NotebookReference": NotebookReference,
-        "SelectionReference": SelectionReference,
-    }
+    if marimo_lens.__all__ != PUBLIC_NAMES:
+        raise SystemExit(
+            f"marimo-lens exports {marimo_lens.__all__}, expected {PUBLIC_NAMES}"
+        )
     invalid_types = [
-        name
-        for name, public_type in public_types.items()
+        public_type.__name__
+        for public_type in (
+            Lens,
+            LensError,
+            Request,
+            files.FileLens,
+            types.Requests,
+        )
         if not isinstance(public_type, type)
     ]
     if invalid_types:
         raise SystemExit(
             f"marimo-lens exports are not classes: {', '.join(invalid_types)}"
         )
-    if not isinstance(ActivityHandle("activity"), str):
-        raise SystemExit("ActivityHandle values must be JSON-safe strings")
     if not all(
         callable(function)
         for function in (
-            add_lens_cell,
-            marimo_lens.agent.plugin,
-            marimo_lens.agent.skill,
-            connect,
+            marimo_lens.add_lens_cell,
+            marimo_lens.connect,
+            marimo_lens.skill,
+            files.read,
+            files.resolve,
         )
     ):
-        raise SystemExit("marimo_lens.agent handoff exports are not callable")
-
-    lens = Lens()
+        raise SystemExit("marimo-lens agent and file entry points are not callable")
     try:
-        context = lens.context()
-        if not isinstance(context, LensContext):
-            raise SystemExit(
-                f"Lens.context() returned {type(context).__name__}, expected LensContext"
-            )
-        if context.revision != 0 or context.current is not None or context.images:
-            raise SystemExit("A new Lens returned unexpected selection state")
-        mounted = marimo_lens.agent.connect(SimpleNamespace(globals={"lens": lens}))
-        if mounted.context().revision != context.revision:
-            raise SystemExit("The agent adapter cannot bind an existing Lens")
-    finally:
-        lens.close()
+        marimo_lens.connect()
+    except LensError as error:
+        if error.code != "lens_unavailable":
+            raise SystemExit(f"connect() outside marimo raised {error.code}") from None
+    else:
+        raise SystemExit("connect() outside marimo returned a Lens")
+
+    if marimo_lens.mounted() is not None:
+        raise SystemExit("mounted() outside marimo returned a Lens")
+    try:
+        marimo_lens.mount()
+    except LensError as error:
+        if error.code != "lens_unavailable":
+            raise SystemExit(f"mount() outside marimo raised {error.code}") from None
+    else:
+        raise SystemExit("mount() outside marimo returned a Lens")
+
+    with tempfile.TemporaryDirectory() as folder:
+        notebook = Path(folder) / "sales.py"
+        notebook.write_text(NOTEBOOK, encoding="utf-8")
+        file_lens = files.read(
+            notebook,
+            files.Selection(cell="revenue_chart", note="Check the total"),
+        )
+        request = file_lens.current
+        if request is None or request.label != "S1":
+            raise SystemExit(f"files.read() opened {request!r}, expected S1")
+        brief = file_lens.brief()
+        if not brief.startswith("# Request S1 (selection)"):
+            raise SystemExit("files.read() did not render the selection's brief")
+        cut = evaluation.cut(file_lens, request)
+        if cut is None or evaluation.render_brief(cut) != brief:
+            raise SystemExit("The evaluation cut did not reproduce the file brief")
 
 
 def main() -> None:

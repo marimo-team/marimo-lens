@@ -1,0 +1,142 @@
+{
+  "cut": {
+    "request": {
+      "id": "chat-9b503000d0e6",
+      "label": null,
+      "channel": "chat",
+      "author": {
+        "kind": "person",
+        "source": "name",
+        "id": "ben",
+        "name": "Ben"
+      },
+      "note": "Check the chart",
+      "cellIds": ["cell-chart"],
+      "part": null,
+      "selection": null,
+      "comments": []
+    },
+    "cells": [
+      {
+        "id": "cell-data",
+        "name": null,
+        "defines": ["sales"],
+        "reads": ["load"],
+        "withheld": false,
+        "lines": null,
+        "state": "idle"
+      },
+      {
+        "id": "cell-net",
+        "name": null,
+        "defines": ["net"],
+        "reads": ["sales"],
+        "withheld": false,
+        "lines": null,
+        "state": "idle"
+      },
+      {
+        "id": "cell-chart",
+        "name": null,
+        "defines": [],
+        "reads": ["chart", "net"],
+        "withheld": false,
+        "lines": null,
+        "state": "idle"
+      }
+    ],
+    "unavailable": null,
+    "dataflow": [
+      {
+        "id": "cell-chart",
+        "distance": 0,
+        "parents": ["cell-net"],
+        "readBy": []
+      },
+      {
+        "id": "cell-net",
+        "distance": 1,
+        "parents": ["cell-data"],
+        "readBy": []
+      },
+      {
+        "id": "cell-data",
+        "distance": 2,
+        "parents": [],
+        "readBy": []
+      }
+    ],
+    "mutates": [],
+    "earlier": [
+      {
+        "id": "chat-aed82eb81d17",
+        "channel": "chat",
+        "label": null,
+        "author": {
+          "kind": "person",
+          "source": "name",
+          "id": "ana",
+          "name": "Ana"
+        },
+        "resolvedBy": {
+          "kind": "agent",
+          "source": "name",
+          "id": "agent",
+          "name": "Agent"
+        },
+        "standing": null,
+        "proposal": null,
+        "note": "Drop refunds",
+        "summary": "Dropped refunds.",
+        "openedAt": "2026-12-05T12:31:55.399553+00:00",
+        "resolvedAt": "2026-12-05T12:31:55.401551+00:00",
+        "state": "replied",
+        "readAt": null,
+        "cellIds": ["cell-net"],
+        "part": null,
+        "changes": [
+          {
+            "cellId": "cell-net",
+            "name": null,
+            "status": "removed",
+            "changedBy": "edit-98ead09598731912",
+            "effect": null,
+            "reason": null,
+            "reach": "upstream",
+            "statements": [
+              {
+                "code": "net = sales[sales.kind != 'refund']",
+                "change": "added",
+                "now": "missing",
+                "movedTo": [],
+                "editedTo": null
+              },
+              {
+                "code": "net = sales[sales.amount > 0]",
+                "change": "removed",
+                "now": "restored",
+                "movedTo": [],
+                "editedTo": null
+              }
+            ]
+          }
+        ],
+        "concurrent": [],
+        "image": null,
+        "undoes": [],
+        "relation": "upstream",
+        "opening": "e-0000000000000001"
+      }
+    ],
+    "coverage": "complete",
+    "evidence": [],
+    "marks": [],
+    "checks": [],
+    "others": [],
+    "reader": {
+      "kind": "lens",
+      "image": null
+    }
+  },
+  "brief": "# Request chat-9b503000d0e6 (chat)\n\nAn index of where to look. Read the code of the cells it names.\n\nNote: \"Check the chart\"\n\nPart: none. A chat request points at no output.\n\nTrace:\n- Cell `cell-chart`: idle\n\nUpstream, nearest first (2 cells in all):\n- 1 step: `cell-net` (defines net)\n- 2 steps: `cell-data` (defines sales)\n\nEarlier requests on these cells and upstream, those that feed this request first:\n- chat-aed82eb81d17 (chat, 2026-12-05 12:31, by Ana, resolved by Agent, standing unset) \"Drop refunds\": removed on `cell-net` (defines net) (upstream) by edit-98ead09598731912, an edit outside any resolved request (rule: ask to restore only if you edit it)\nPresent, removed, and rewritten say what the code shows now, not whether anyone still wants the change. Standing is what a person said.\nRule for acting: keep what every present change does. An edit that restructures its code and keeps its effect needs no permission: make it, check the result, and name the request in your summary. Before an edit that removes or reverses what someone else's confirmed or unset request asked for, stop and ask the person you are answering, unless they already said to undo that request or that its requester agreed. Wanting the opposite is no agreement, even when they name or doubt the earlier request: quote it to them and wait. With agreement, pass undoes= naming the earlier request. Change a withdrawn one freely. If an edit removed or rewrote a change, ask about restoring it only if you edit that cell. Leave a later request's reversal in place and name it. For unknown status, say what you cannot tell.\n\nNext Lens calls:\n- lens.history(lens.requests[\"chat-9b503000d0e6\"]): earlier requests on its cells and upstream, with each statement a change added or removed and where it is now.\n- lens.dataflow(\"chat-9b503000d0e6\"): every cell upstream of the request's cells, nearest first, with the names it defines and reads, and the cells that read it.\n- lens.check() after editing: stale or failed outputs, changed cells, and record issues.\n- lens.reveal(cell, ...), then lens.resolve(\"chat-9b503000d0e6\", summary=...), with a summary of at most 240 characters."
+}

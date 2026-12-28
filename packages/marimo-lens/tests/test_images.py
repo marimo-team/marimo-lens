@@ -7,8 +7,8 @@ from array import array
 from collections.abc import Callable
 
 import pytest
-from marimo_lens._selection import images
-from marimo_lens._selection.images import (
+from marimo_lens._core.selection import images
+from marimo_lens._core.selection.images import (
     Rejection,
     prepare_selection_image,
     validate_output_png,

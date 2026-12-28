@@ -1,112 +1,127 @@
 from __future__ import annotations
 
-import json
 import pathlib
-import threading
 from collections.abc import Sequence
 from typing import Any, cast
 
 import pytest
-from marimo._core.document import code_hash
-from marimo_lens import LensError, agent
-from marimo_lens._core.bounds import MAX_NOTE
-from marimo_lens._marimo.adapter import MarimoRuntimeAdapter
-from marimo_lens._notebook.snapshot import RuntimeSnapshot
-from marimo_lens._selection.references import MAX_CHAT_REFERENCES_BYTES
+from marimo_lens import Author, LensError
+from marimo_lens._adapters.marimo_kernel.reads import KernelReads
+from marimo_lens._core.notebook.snapshot import RuntimeSnapshot
 
 from tests.support.browser import BrowserLens
-from tests.support.factories import record_lines, selection
-from tests.support.kernel import FakeNotebook
+from tests.support.factories import record_codes, record_lines, requested, selection
+from tests.support.kernel import CodeModeCell, FakeNotebook
 
 
 def test_a_chat_request_opens_in_one_call_and_resolves_in_another(
     notebook: FakeNotebook, tmp_path: pathlib.Path
 ) -> None:
-    lens = BrowserLens(record=True)
-    mounted = agent.MountedLens("identity", lens)
+    lens = BrowserLens()
 
-    request_id = mounted.open_request(
+    opened = lens.open_request(
         "Drop refunds from the revenue chart", cells=["cell-chart"]
     )
     notebook.set("cell-net", "net = sales[sales.kind != 'refund']")
-    context = mounted.context()
-    revision = mounted.resolve(
-        request_id,
-        expected_revision=context.revision,
-        summary="Filtered refunds in cell-net.",
-    )
+    lens.resolve(lens.requests[opened.id], summary="Filtered refunds in cell-net.")
 
-    assert request_id.startswith("chat-")
-    assert revision == context.revision == 0
+    assert opened.id.startswith("chat-")
+    assert lens.revision == 0
     [line] = record_lines(tmp_path / "sales.py")
-    assert line["id"] == request_id
+    assert line["request"] == opened.id
     assert line["channel"] == "chat"
     assert line["label"] is None
     assert line["note"] == "Drop refunds from the revenue chart"
     assert [cell["cellId"] for cell in line["trace"]["cells"]] == ["cell-chart"]
     assert line["trace"]["target"] is None
     assert [change["cellId"] for change in line["changes"]] == ["cell-net"]
-    [row] = mounted.context().history()
+    [row] = lens.history()
     assert row["channel"] == "chat"
     assert row["cellIds"] == ["cell-chart"]
-    assert row["changes"][0]["status"] == "in_force"
+    assert row["changes"][0]["status"] == "present"
 
 
 def test_open_chat_requests_appear_beside_selections(notebook: FakeNotebook) -> None:
     lens = BrowserLens()
     lens.put(selection(note="Central looks off", output_cell_id="cell-chart"))
-    request_id = lens.open_request("Explain the dip", cells=["cell-net"])
+    opened = lens.open_request("Explain the dip", cells=["cell-net"], requester="Ana")
 
-    references = lens.context().references
+    selected, chat = lens.requests
 
-    assert [item["id"] for item in references["selections"]] == ["selection-1"]
-    [chat] = references["chatRequests"]
-    assert chat["id"] == request_id
-    assert chat["note"] == "Explain the dip"
-    assert chat["cells"] == [
-        {
-            "id": "cell-net",
-            "status": "available",
-            "codeHash": code_hash("net = sales[sales.amount > 0]"),
-        }
-    ]
-    assert chat["openedAt"]
+    assert selected.id == "selection-1"
+    assert chat == opened
+    assert chat.channel == "chat"
+    assert chat.label is None
+    assert chat.note == "Explain the dip"
+    assert chat.author == Author("Ana", kind="person")
+    assert chat.cells == ("cell-net",)
+    assert chat.etags == {"cell-net": notebook.etag("cell-net")}
+    assert chat.opened_at
+    assert chat.mark is None
+
+
+def test_open_request_takes_code_mode_cells(notebook: FakeNotebook) -> None:
+    lens = BrowserLens()
+
+    opened = lens.open_request(
+        "Explain the dip", cells=[CodeModeCell("cell-net"), "cell-chart"]
+    )
+
+    assert opened.cells == ("cell-net", "cell-chart")
+
+
+def test_open_request_refuses_a_request_as_a_cell(notebook: FakeNotebook) -> None:
+    lens = BrowserLens()
+    earlier = lens.open_request("Explain the dip")
+
+    with pytest.raises(TypeError, match=r"names its cells in \.cells"):
+        lens.open_request("Follow up", cells=[earlier])
 
 
 def test_a_batch_resolves_both_channels_and_names_their_overlap(
     notebook: FakeNotebook, tmp_path: pathlib.Path
 ) -> None:
-    lens = BrowserLens(record=True)
-    lens.put(selection(note="Central looks off", output_cell_id="cell-chart"))
-    request_id = lens.open_request("Also round the totals")
-
-    revision = lens.resolve(
-        ["selection-1", request_id],
-        expected_revision=lens.revision,
-        summary="Checked both.",
+    lens = BrowserLens()
+    lens.put(
+        selection(note="Central looks off", output_cell_id="cell-chart"), commit=True
     )
+    chat = lens.open_request("Also round the totals")
 
-    assert revision == 2
+    lens.resolve(lens.requests["S1"], chat, summary="Checked both.")
+
+    assert lens.revision == 2
     lines = record_lines(tmp_path / "sales.py")
-    assert [(line["id"], line["concurrent"]) for line in lines] == [
-        ("selection-1", [request_id]),
-        (request_id, ["selection-1"]),
+    assert [(line["request"], line["concurrent"]) for line in lines] == [
+        ("selection-1", [chat.id]),
+        (chat.id, ["selection-1"]),
     ]
-    assert lens.context().references["chatRequests"] == []
+    assert lens.requests == ()
 
 
-def test_only_a_batch_with_a_selection_checks_the_revision(
+def test_a_chat_request_read_before_a_selection_change_still_resolves(
     notebook: FakeNotebook,
 ) -> None:
     lens = BrowserLens()
-    request_id = lens.open_request("Explain the dip")
+    chat = lens.open_request("Explain the dip")
     lens.put(selection(output_cell_id="cell-chart"))
 
+    lens.resolve(chat, summary="Done.")
+
+    assert [request.label for request in lens.requests] == ["S1"]
+
+
+def test_a_stale_selection_keeps_its_whole_batch_open(notebook: FakeNotebook) -> None:
+    lens = BrowserLens()
+    chat = lens.open_request("Explain the dip")
+    lens.put(selection(output_cell_id="cell-chart"))
+    stale = lens.requests["S1"]
+    lens.put(selection(output_cell_id="cell-chart", note="Check the other bar"))
+
     with pytest.raises(LensError) as error:
-        lens.resolve([request_id, "selection-1"], expected_revision=0)
+        lens.resolve(chat, stale, summary="Done.")
 
     assert error.value.code == "revision_conflict"
-    assert lens.resolve(request_id, expected_revision=0) == 1
+    assert [request.id for request in lens.requests] == [chat.id, "selection-1"]
 
 
 def test_a_chat_request_open_when_lens_closes_leaves_no_record(
@@ -120,23 +135,13 @@ def test_a_chat_request_open_when_lens_closes_leaves_no_record(
     assert record_lines(tmp_path / "sales.py") == []
 
 
-def test_a_chat_request_must_name_cells_in_the_notebook(notebook: FakeNotebook) -> None:
-    lens = BrowserLens()
-
-    with pytest.raises(LensError) as error:
-        lens.open_request("Explain the dip", cells=["cell-gone"])
-
-    assert error.value.code == "cell_not_found"
-    assert lens.context().references["chatRequests"] == []
-
-
 @pytest.mark.parametrize(
     ("note", "cells", "error_type", "message"),
     [
         (" ", None, ValueError, "quote the analyst's request"),
         ("x" * 4_001, None, ValueError, "at most 4,000 UTF-16 code units"),
         (3, None, TypeError, "note must be a string"),
-        ("Explain", "cell-chart", TypeError, "sequence of cell IDs"),
+        ("Explain", "cell-chart", TypeError, "sequence of cell IDs or cells"),
         ("Explain", ["cell-chart", "cell-chart"], ValueError, "duplicates"),
         ("Explain", [f"cell-{index}" for index in range(17)], ValueError, "16"),
     ],
@@ -151,34 +156,37 @@ def test_open_request_validates_its_arguments(
     lens = BrowserLens()
 
     with pytest.raises(error_type, match=message):
-        lens.open_request(cast(Any, note), cast(Any, cells))
+        lens.open_request(cast(Any, note), cast(Any, () if cells is None else cells))
 
 
-def test_the_chat_request_limit_holds_across_lens_instances(
+def test_the_chat_request_limit_holds_while_another_call_opens_one(
     monkeypatch: pytest.MonkeyPatch, notebook: FakeNotebook
 ) -> None:
-    lens, other = BrowserLens(), BrowserLens(dom_selector="#report")
+    lens = BrowserLens()
     for index in range(15):
         lens.open_request(f"Request {index}")
-    read = MarimoRuntimeAdapter.notebook
-    pending = [other]
+    read = KernelReads.notebook
+    pending = [lens]
 
-    # Another Lens opens a request while this one reads the notebook.
+    # Another call opens a request while this one reads the notebook.
     def read_while_another_opens(
-        self: MarimoRuntimeAdapter, cell_ids: Sequence[str] = ()
+        self: KernelReads, cell_ids: Sequence[str] = ()
     ) -> RuntimeSnapshot:
         snapshot = read(self, cell_ids)
         if pending:
             pending.pop().open_request("Opened meanwhile")
         return snapshot
 
-    monkeypatch.setattr(MarimoRuntimeAdapter, "notebook", read_while_another_opens)
+    monkeypatch.setattr(KernelReads, "notebook", read_while_another_opens)
 
     with pytest.raises(LensError) as error:
         lens.open_request("One too many")
 
     assert error.value.code == "request_limit_reached"
-    assert len(lens.context().references["chatRequests"]) == 16
+    rows = lens.synced_requests()
+    assert len(rows) == 16
+    assert rows[-1]["note"] == "Opened meanwhile"
+    assert len(lens.requests) == 16
 
 
 def test_named_cells_are_checked_in_a_notebook_past_the_cell_bound(
@@ -190,156 +198,151 @@ def test_named_cells_are_checked_in_a_notebook_past_the_cell_bound(
         filename,
         {f"cell-{index}": f"x{index} = {index}" for index in range(1_001)},
     )
-    lens = BrowserLens(record=True)
+    lens = BrowserLens()
 
     with pytest.raises(LensError) as error:
         lens.open_request("Explain", cells=["cell-gone"])
-    request_id = lens.open_request("Explain", cells=["cell-1000"])
-    lens.resolve(request_id, expected_revision=lens.revision)
-
     assert error.value.code == "cell_not_found"
+    assert lens.requests == ()
+    lens.resolve(lens.open_request("Explain", cells=["cell-1000"]), summary="Done.")
+
     [line] = record_lines(filename)
     [traced] = line["trace"]["cells"]
     assert traced["cellId"] == "cell-1000"
     assert traced["code"] is not None
 
 
-def test_long_chat_notes_shorten_oldest_first_within_their_budget(
-    notebook: FakeNotebook,
-) -> None:
-    lens = BrowserLens()
-    # More full-length notes than the chat budget holds.
-    count = MAX_CHAT_REFERENCES_BYTES // MAX_NOTE + 2
-    note = "x" * (MAX_NOTE - 3)
-    for index in range(count):
-        lens.open_request(f"{index:02} {note}")
-
-    chats = lens.context().references["chatRequests"]
-
-    size = len(json.dumps({"chatRequests": chats}, separators=(",", ":")).encode())
-    assert size <= MAX_CHAT_REFERENCES_BYTES
-    assert chats[0]["note"] == ""
-    assert chats[-1]["note"] == f"{count - 1:02} {note}"
-
-
-def test_a_request_opened_while_a_cell_was_out_of_reach_says_so(
+def test_a_request_records_a_cell_whose_code_does_not_parse(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:
     path = tmp_path / "sales.py"
     notebook = FakeNotebook(monkeypatch, path, {"cell-a": "x = 1", "cell-b": "x"})
-    lens = BrowserLens(record=True)
+    lens = BrowserLens()
     notebook.set("cell-a", "x = [")
-    with notebook.code_mode():
-        lens.context()
-    # Outside code mode, the kernel's graph lacks the cell that does not parse.
-    request_id = lens.open_request("Repair the syntax", cells=["cell-b"])
+    opened = lens.open_request("Repair the syntax", cells=["cell-b"])
     notebook.set("cell-a", "x = 2")
-    with notebook.code_mode():
-        lens.resolve(request_id, expected_revision=lens.revision)
+    lens.resolve(opened, summary="Done.")
 
     [line] = record_lines(path)
+    codes = record_codes(path)
 
-    assert line["changes"] == []
-    assert line["baseline"]["status"] == "incomplete"
-    assert "could not read the code of 1 cell" in line["baseline"]["reason"]
-
-
-def test_every_lens_of_the_runtime_shows_open_chat_requests_oldest_first(
-    notebook: FakeNotebook,
-) -> None:
-    asked, other = BrowserLens(), BrowserLens()
-
-    first = asked.open_request("Why is Central low?", cells=["cell-net"])
-    second = asked.open_request("Add a 2026 column")
-
-    for lens in (asked, other):
-        chats = lens.synced_chats()
-        assert [(chat["id"], chat["note"]) for chat in chats] == [
-            (first, "Why is Central low?"),
-            (second, "Add a 2026 column"),
-        ]
-        assert all(chat["openedAt"] for chat in chats)
+    assert [
+        (change["cellId"], codes[change["before"]], codes[change["after"]])
+        for change in line["changes"]
+    ] == [("cell-a", "x = [", "x = 2")]
+    assert line["baseline"]["status"] == "complete"
 
 
-def test_resolving_a_chat_request_removes_it_from_every_lens(
-    notebook: FakeNotebook,
-) -> None:
-    asked, other = BrowserLens(), BrowserLens()
-    request_id = asked.open_request("Why is Central low?")
-
-    other.resolve(request_id, expected_revision=other.revision, summary="Answered.")
-
-    assert asked.synced_chats() == []
-    assert other.synced_chats() == []
-
-
-def test_a_chat_request_reaches_a_lens_busy_in_another_thread(
-    notebook: FakeNotebook,
-) -> None:
-    asked, other = BrowserLens(), BrowserLens()
-    opened = threading.Event()
-    worker = threading.Thread(
-        target=lambda: (asked.open_request("Why is Central low?"), opened.set()),
-        daemon=True,
-    )
-
-    # Holding the other Lens's lock stands in for a call such as context()
-    # that holds it and then waits for the runtime lock open_request holds.
-    with other._lock:
-        worker.start()
-        published = opened.wait(timeout=5)
-    worker.join(timeout=5)
-
-    assert published
-    assert len(other.synced_chats()) == 1
-
-
-def test_a_lens_created_later_shows_chat_requests_already_open(
-    notebook: FakeNotebook,
-) -> None:
-    first = BrowserLens()
-    request_id = first.open_request("Why is Central low?")
-
-    later = BrowserLens()
-
-    assert [chat["id"] for chat in later.synced_chats()] == [request_id]
-
-
-def test_a_closed_lens_stops_following_chat_requests(notebook: FakeNotebook) -> None:
-    open_lens, closed = BrowserLens(), BrowserLens()
-    closed.close()
-
-    open_lens.open_request("Why is Central low?")
-
-    assert closed.synced_chats() == []
-
-
-def test_a_failing_chat_watcher_leaves_the_request_open_and_other_lenses_current(
-    notebook: FakeNotebook,
-) -> None:
-    broken = BrowserLens()
-
-    def fail(chats: object) -> None:
-        raise RuntimeError("watcher failed")
-
-    broken._runtime.requests.watch_chats(fail)
-    other = BrowserLens()
-
-    request_id = broken.open_request("Why is Central low?")
-
-    assert [chat["id"] for chat in other.synced_chats()] == [request_id]
-
-
-def test_resolving_a_closed_chat_request_reports_it_missing_at_any_revision(
+def test_the_lens_shows_open_chat_requests_oldest_first(
     notebook: FakeNotebook,
 ) -> None:
     lens = BrowserLens()
-    request_id = lens.open_request("Make it blue", cells=["cell-chart"])
-    lens.resolve(request_id, expected_revision=lens.revision, summary="Done.")
-    stale = lens.revision
+
+    first = lens.open_request("Why is Central low?", cells=["cell-net"])
+    second = lens.open_request("Add a 2026 column")
+
+    chats = lens.synced_requests()
+    assert chats == [
+        {
+            "id": request.id,
+            "opening": request.opening,
+            "channel": "chat",
+            "note": request.note,
+            "openedAt": request.opened_at,
+            "state": "open",
+        }
+        for request in (first, second)
+    ]
+
+
+def test_a_chat_request_stays_in_the_sheet_through_reply_and_read(
+    notebook: FakeNotebook,
+) -> None:
+    lens = BrowserLens()
+    opened = lens.open_request("Why is Central low?")
+
+    lens.resolve(opened, summary="Answered.")
+
+    [reply] = lens.synced_requests()
+    assert (reply["id"], reply["opening"], reply["state"]) == (
+        opened.id,
+        opened.opening,
+        "replied",
+    )
+    assert reply["summary"] == "Answered."
+    assert "receipt" not in reply
+
+    lens.command("request.read", {"opening": opened.opening})
+
+    [read] = lens.synced_requests()
+    [recorded] = requested(lens.history())
+    assert recorded["state"] == "read"
+    assert recorded["readAt"]
+    assert read == {**reply, "state": "read", "readAt": recorded["readAt"]}
+
+
+def test_a_lens_mounted_after_another_closed_shows_chat_requests_already_open(
+    notebook: FakeNotebook,
+) -> None:
+    first = BrowserLens()
+    opened = first.open_request("Why is Central low?")
+    first.close()
+
+    later = BrowserLens()
+
+    assert [chat["id"] for chat in later.synced_requests()] == [opened.id]
+    assert later.requests == (opened,)
+
+
+def test_a_closed_lens_stops_following_chat_requests(notebook: FakeNotebook) -> None:
+    closed = BrowserLens()
+    closed.close()
+    open_lens = BrowserLens()
+
+    open_lens.open_request("Why is Central low?")
+
+    assert closed.synced_requests() == []
+
+
+def test_resolving_a_closed_chat_request_reports_it_missing(
+    notebook: FakeNotebook,
+) -> None:
+    lens = BrowserLens()
+    opened = lens.open_request("Make it blue", cells=["cell-chart"])
+    lens.resolve(opened, summary="Done.")
     lens.put(selection(selection_id="selection-later", label="S1"))
 
     with pytest.raises(LensError) as error:
-        lens.resolve(request_id, expected_revision=stale, summary="Done again.")
+        lens.resolve(opened, summary="Done again.")
 
     assert error.value.code == "request_not_found"
+
+
+def test_resolve_closes_a_request_named_twice_once(
+    notebook: FakeNotebook, tmp_path: pathlib.Path
+) -> None:
+    lens = BrowserLens()
+    opened = lens.open_request("Make it blue")
+
+    lens.resolve(opened, lens.requests[opened.id], summary="Done.")
+
+    assert [line["request"] for line in record_lines(tmp_path / "sales.py")] == [
+        opened.id
+    ]
+
+
+def test_a_requester_is_a_person_named_the_same_in_the_record(
+    notebook: FakeNotebook,
+) -> None:
+    lens = BrowserLens()
+
+    with pytest.raises(ValueError, match="1 to 64 characters"):
+        lens.open_request("Explain the dip", requester="a" * 65)
+    chat = lens.open_request("Explain the dip", requester="Ana\n  Maria")
+
+    assert chat.author == Author("Ana Maria", kind="person")
+    lens.resolve(chat, summary="Explained.")
+    assert [row["author"] for row in requested(lens.history())] == [
+        {"kind": "person", "source": "name", "id": "ana maria", "name": "Ana Maria"}
+    ]
+    lens.close()

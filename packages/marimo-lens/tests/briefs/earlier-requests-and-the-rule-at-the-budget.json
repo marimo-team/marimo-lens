@@ -1,0 +1,493 @@
+{
+  "cut": {
+    "request": {
+      "id": "s99",
+      "label": "S9",
+      "channel": "selection",
+      "author": {
+        "kind": "person",
+        "source": "os",
+        "id": "Analyst",
+        "name": "Analyst"
+      },
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "cellIds": ["cell-chart"],
+      "part": {
+        "on": "output",
+        "values": [null],
+        "output": null,
+        "id": null,
+        "document": "/",
+        "view": null,
+        "source": null,
+        "hostPage": false,
+        "selector": null,
+        "element": null,
+        "text": null,
+        "at": [0.25, 0.75]
+      },
+      "selection": {
+        "target": {
+          "cellIds": ["cell-chart"],
+          "kind": "notebook",
+          "documentId": "document-1",
+          "documentPath": "/"
+        },
+        "lines": null,
+        "domHint": {
+          "tag": "svg",
+          "role": "img",
+          "ariaLabel": "Sales by category",
+          "text": "",
+          "path": "div > svg",
+          "bounds": {
+            "x": 0.1,
+            "y": 0.2,
+            "width": 0.7,
+            "height": 0.6
+          }
+        },
+        "description": {
+          "label": "Cell cell-chart"
+        },
+        "snapshot": {
+          "status": "pending",
+          "width": null,
+          "height": null
+        }
+      },
+      "comments": []
+    },
+    "cells": [
+      {
+        "id": "cell-data",
+        "name": null,
+        "defines": ["sales"],
+        "reads": ["load"],
+        "withheld": false,
+        "lines": null,
+        "state": "idle"
+      },
+      {
+        "id": "cell-net",
+        "name": null,
+        "defines": ["net"],
+        "reads": ["sales"],
+        "withheld": false,
+        "lines": null,
+        "state": "idle"
+      },
+      {
+        "id": "cell-chart",
+        "name": null,
+        "defines": [],
+        "reads": ["chart", "net"],
+        "withheld": false,
+        "lines": null,
+        "state": "idle"
+      }
+    ],
+    "unavailable": null,
+    "dataflow": [
+      {
+        "id": "cell-chart",
+        "distance": 0,
+        "parents": ["cell-net"],
+        "readBy": []
+      },
+      {
+        "id": "cell-net",
+        "distance": 1,
+        "parents": ["cell-data"],
+        "readBy": []
+      },
+      {
+        "id": "cell-data",
+        "distance": 2,
+        "parents": [],
+        "readBy": []
+      }
+    ],
+    "mutates": [],
+    "earlier": [
+      {
+        "id": "s1",
+        "channel": "selection",
+        "label": "S1",
+        "author": {
+          "kind": "person",
+          "source": "os",
+          "id": "Analyst",
+          "name": "Analyst"
+        },
+        "resolvedBy": {
+          "kind": "agent",
+          "source": "name",
+          "id": "agent",
+          "name": "Agent"
+        },
+        "standing": null,
+        "proposal": null,
+        "note": "Earlier question 1 about the chart",
+        "summary": null,
+        "openedAt": "2026-07-14T11:58:00Z",
+        "resolvedAt": "2026-12-05T13:14:26.639854+00:00",
+        "state": "replied",
+        "readAt": null,
+        "cellIds": ["cell-chart"],
+        "part": {
+          "on": "output",
+          "values": [null],
+          "output": null,
+          "id": null,
+          "document": "/",
+          "view": null,
+          "source": null,
+          "hostPage": false,
+          "selector": null,
+          "element": null,
+          "text": null,
+          "at": [0.25, 0.75]
+        },
+        "changes": [],
+        "concurrent": [],
+        "image": null,
+        "undoes": [],
+        "relation": "same-part",
+        "opening": "e-0000000000000001"
+      },
+      {
+        "id": "s2",
+        "channel": "selection",
+        "label": "S2",
+        "author": {
+          "kind": "person",
+          "source": "os",
+          "id": "Analyst",
+          "name": "Analyst"
+        },
+        "resolvedBy": {
+          "kind": "agent",
+          "source": "name",
+          "id": "agent",
+          "name": "Agent"
+        },
+        "standing": null,
+        "proposal": null,
+        "note": "Earlier question 2 about the chart",
+        "summary": null,
+        "openedAt": "2026-07-14T11:58:00Z",
+        "resolvedAt": "2026-12-05T13:14:26.642279+00:00",
+        "state": "replied",
+        "readAt": null,
+        "cellIds": ["cell-chart"],
+        "part": {
+          "on": "output",
+          "values": [null],
+          "output": null,
+          "id": null,
+          "document": "/",
+          "view": null,
+          "source": null,
+          "hostPage": false,
+          "selector": null,
+          "element": null,
+          "text": null,
+          "at": [0.25, 0.75]
+        },
+        "changes": [],
+        "concurrent": [],
+        "image": null,
+        "undoes": [],
+        "relation": "same-part",
+        "opening": "e-0000000000000002"
+      },
+      {
+        "id": "s3",
+        "channel": "selection",
+        "label": "S3",
+        "author": {
+          "kind": "person",
+          "source": "os",
+          "id": "Analyst",
+          "name": "Analyst"
+        },
+        "resolvedBy": {
+          "kind": "agent",
+          "source": "name",
+          "id": "agent",
+          "name": "Agent"
+        },
+        "standing": null,
+        "proposal": null,
+        "note": "Earlier question 3 about the chart",
+        "summary": null,
+        "openedAt": "2026-07-14T11:58:00Z",
+        "resolvedAt": "2026-12-05T13:14:26.644514+00:00",
+        "state": "replied",
+        "readAt": null,
+        "cellIds": ["cell-chart"],
+        "part": {
+          "on": "output",
+          "values": [null],
+          "output": null,
+          "id": null,
+          "document": "/",
+          "view": null,
+          "source": null,
+          "hostPage": false,
+          "selector": null,
+          "element": null,
+          "text": null,
+          "at": [0.25, 0.75]
+        },
+        "changes": [],
+        "concurrent": [],
+        "image": null,
+        "undoes": [],
+        "relation": "same-part",
+        "opening": "e-0000000000000003"
+      },
+      {
+        "id": "s4",
+        "channel": "selection",
+        "label": "S4",
+        "author": {
+          "kind": "person",
+          "source": "os",
+          "id": "Analyst",
+          "name": "Analyst"
+        },
+        "resolvedBy": {
+          "kind": "agent",
+          "source": "name",
+          "id": "agent",
+          "name": "Agent"
+        },
+        "standing": null,
+        "proposal": null,
+        "note": "Earlier question 4 about the chart",
+        "summary": null,
+        "openedAt": "2026-07-14T11:58:00Z",
+        "resolvedAt": "2026-12-05T13:14:26.646738+00:00",
+        "state": "replied",
+        "readAt": null,
+        "cellIds": ["cell-chart"],
+        "part": {
+          "on": "output",
+          "values": [null],
+          "output": null,
+          "id": null,
+          "document": "/",
+          "view": null,
+          "source": null,
+          "hostPage": false,
+          "selector": null,
+          "element": null,
+          "text": null,
+          "at": [0.25, 0.75]
+        },
+        "changes": [],
+        "concurrent": [],
+        "image": null,
+        "undoes": [],
+        "relation": "same-part",
+        "opening": "e-0000000000000004"
+      },
+      {
+        "id": "s5",
+        "channel": "selection",
+        "label": "S5",
+        "author": {
+          "kind": "person",
+          "source": "os",
+          "id": "Analyst",
+          "name": "Analyst"
+        },
+        "resolvedBy": {
+          "kind": "agent",
+          "source": "name",
+          "id": "agent",
+          "name": "Agent"
+        },
+        "standing": null,
+        "proposal": null,
+        "note": "Earlier question 5 about the chart",
+        "summary": null,
+        "openedAt": "2026-07-14T11:58:00Z",
+        "resolvedAt": "2026-12-05T13:14:26.648991+00:00",
+        "state": "replied",
+        "readAt": null,
+        "cellIds": ["cell-chart"],
+        "part": {
+          "on": "output",
+          "values": [null],
+          "output": null,
+          "id": null,
+          "document": "/",
+          "view": null,
+          "source": null,
+          "hostPage": false,
+          "selector": null,
+          "element": null,
+          "text": null,
+          "at": [0.25, 0.75]
+        },
+        "changes": [],
+        "concurrent": [],
+        "image": null,
+        "undoes": [],
+        "relation": "same-part",
+        "opening": "e-0000000000000005"
+      },
+      {
+        "id": "s6",
+        "channel": "selection",
+        "label": "S6",
+        "author": {
+          "kind": "person",
+          "source": "os",
+          "id": "Analyst",
+          "name": "Analyst"
+        },
+        "resolvedBy": {
+          "kind": "agent",
+          "source": "name",
+          "id": "agent",
+          "name": "Agent"
+        },
+        "standing": null,
+        "proposal": null,
+        "note": "Earlier question 6 about the chart",
+        "summary": null,
+        "openedAt": "2026-07-14T11:58:00Z",
+        "resolvedAt": "2026-12-05T13:14:26.652722+00:00",
+        "state": "replied",
+        "readAt": null,
+        "cellIds": ["cell-chart"],
+        "part": {
+          "on": "output",
+          "values": [null],
+          "output": null,
+          "id": null,
+          "document": "/",
+          "view": null,
+          "source": null,
+          "hostPage": false,
+          "selector": null,
+          "element": null,
+          "text": null,
+          "at": [0.25, 0.75]
+        },
+        "changes": [],
+        "concurrent": [],
+        "image": null,
+        "undoes": [],
+        "relation": "same-part",
+        "opening": "e-0000000000000006"
+      },
+      {
+        "id": "s7",
+        "channel": "selection",
+        "label": "S7",
+        "author": {
+          "kind": "person",
+          "source": "os",
+          "id": "Analyst",
+          "name": "Analyst"
+        },
+        "resolvedBy": {
+          "kind": "agent",
+          "source": "name",
+          "id": "agent",
+          "name": "Agent"
+        },
+        "standing": null,
+        "proposal": null,
+        "note": "Earlier question 7 about the chart",
+        "summary": null,
+        "openedAt": "2026-07-14T11:58:00Z",
+        "resolvedAt": "2026-12-05T13:14:26.655101+00:00",
+        "state": "replied",
+        "readAt": null,
+        "cellIds": ["cell-chart"],
+        "part": {
+          "on": "output",
+          "values": [null],
+          "output": null,
+          "id": null,
+          "document": "/",
+          "view": null,
+          "source": null,
+          "hostPage": false,
+          "selector": null,
+          "element": null,
+          "text": null,
+          "at": [0.25, 0.75]
+        },
+        "changes": [],
+        "concurrent": [],
+        "image": null,
+        "undoes": [],
+        "relation": "same-part",
+        "opening": "e-0000000000000007"
+      },
+      {
+        "id": "s8",
+        "channel": "selection",
+        "label": "S8",
+        "author": {
+          "kind": "person",
+          "source": "os",
+          "id": "Analyst",
+          "name": "Analyst"
+        },
+        "resolvedBy": {
+          "kind": "agent",
+          "source": "name",
+          "id": "agent",
+          "name": "Agent"
+        },
+        "standing": null,
+        "proposal": null,
+        "note": "Earlier question 8 about the chart",
+        "summary": null,
+        "openedAt": "2026-07-14T11:58:00Z",
+        "resolvedAt": "2026-12-05T13:14:26.657615+00:00",
+        "state": "replied",
+        "readAt": null,
+        "cellIds": ["cell-chart"],
+        "part": {
+          "on": "output",
+          "values": [null],
+          "output": null,
+          "id": null,
+          "document": "/",
+          "view": null,
+          "source": null,
+          "hostPage": false,
+          "selector": null,
+          "element": null,
+          "text": null,
+          "at": [0.25, 0.75]
+        },
+        "changes": [],
+        "concurrent": [],
+        "image": null,
+        "undoes": [],
+        "relation": "same-part",
+        "opening": "e-0000000000000008"
+      }
+    ],
+    "coverage": "complete",
+    "evidence": [],
+    "marks": [],
+    "checks": [],
+    "others": [],
+    "reader": {
+      "kind": "lens",
+      "image": null
+    }
+  },
+  "brief": "# Request S9 (selection)\n\nAn index of where to look. Read the code of the cells it names.\n\nNote: \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"\n\nPart: a point on the output of its producing cell, \"Cell cell-chart\".\nPointed element: `svg` labeled \"Sales by category\".\nImage: none (pending).\n\nTrace:\n- Cell `cell-chart`: idle\n\nUpstream, nearest first (2 cells in all):\n- 1 step: `cell-net` (defines net)\n- 2 steps: `cell-data` (defines sales)\n\n[Left out to fit the 4,000-character budget: earlier requests.]\n\nNext Lens calls:\n- lens.history(lens.requests[\"S9\"]): earlier requests on its cells and upstream, with each statement a change added or removed and where it is now.\n- lens.dataflow(\"S9\"): every cell upstream of the request's cells, nearest first, with the names it defines and reads, and the cells that read it.\n- lens.check() after editing: stale or failed outputs, changed cells, and record issues.\n- lens.reveal(lens.requests[\"S9\"], ...), then lens.resolve(\"S9\", summary=...), with a summary of at most 240 characters."
+}

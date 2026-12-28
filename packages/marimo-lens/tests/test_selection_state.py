@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-import json
 from typing import Any
 
-import marimo_lens._selection.state as selection_state_module
+import marimo_lens._core.selection.state as selection_state_module
 import pytest
 from marimo_lens._core.errors import Rejection
-from marimo_lens._schema.selection import Selection, SelectionInput
-from marimo_lens._selection.state import (
+from marimo_lens._core.schema.selection import ANALYST, Selection, SelectionInput
+from marimo_lens._core.selection.state import (
     SelectionRecord,
     SelectionState,
     activate_selection,
@@ -52,6 +51,7 @@ def test_put_refuses_with_the_first_failing_check() -> None:
                 image_action="preserve",
                 expected_revision=revision,
                 image=None,
+                author=ANALYST,
             )
         codes.append(raised.value.code)
 
@@ -74,7 +74,7 @@ def test_activation_admission_measures_the_new_current_identifier(
     monkeypatch.setattr(
         selection_state_module,
         "MAX_SELECTION_STATE_BYTES",
-        _json_size(state.payload()),
+        selection_state_module.state_bytes(state),
     )
     validate_state_admission(state)
 
@@ -97,7 +97,7 @@ def test_resolve_closes_selections_and_reopen_admits_a_recorded_one() -> None:
                 **selected,
                 "snapshot": {"status": "pending"},
                 "previousResolution": {
-                    "resolvedAt": "2026-07-23T08:00:00Z",
+                    "opening": "e-opening-1",
                     "summary": "Aligned the label.",
                 },
             }
@@ -108,7 +108,11 @@ def test_resolve_closes_selections_and_reopen_admits_a_recorded_one() -> None:
     assert record is not None
     reopened = record.payload
 
-    assert removed[0].payload == selected
+    assert removed[0].payload == {
+        **selected,
+        "author": {"kind": "person", "name": "Analyst", "color": "blue"},
+        "comments": [],
+    }
     assert resolved_state.records == ()
     assert resolved_state.current_selection_id is None
     assert reopened_state.revision == 3
@@ -117,7 +121,7 @@ def test_resolve_closes_selections_and_reopen_admits_a_recorded_one() -> None:
     assert reopened["target"] == selected["target"]
     assert reopened["snapshot"] == {"status": "pending"}
     assert reopened["previousResolution"] == {
-        "resolvedAt": "2026-07-23T08:00:00Z",
+        "opening": "e-opening-1",
         "summary": "Aligned the label.",
     }
 
@@ -163,15 +167,4 @@ def _state_with_records(*records: SelectionRecord) -> SelectionState:
         current_selection_id=ids[-1],
         activation_order=ids,
         records=records,
-    )
-
-
-def _json_size(value: object) -> int:
-    return len(
-        json.dumps(
-            value,
-            ensure_ascii=False,
-            allow_nan=False,
-            separators=(",", ":"),
-        ).encode("utf-8")
     )

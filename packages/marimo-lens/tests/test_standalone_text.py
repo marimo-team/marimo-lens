@@ -1,31 +1,26 @@
 from __future__ import annotations
 
-import json
+import re
 from dataclasses import replace
 from typing import Any
 
 import pytest
-from marimo_lens._context.build import target_cell_ids
-from marimo_lens._context.text import MAX_CONTEXT_TEXT_CHARACTERS, _target_cells_text
-from marimo_lens._notebook.controls import (
-    MAX_CONTROLS,
-    RuntimeControl,
-)
-from marimo_lens._notebook.snapshot import RuntimeSnapshot
-from marimo_lens._schema.selection import Selection
-from marimo_lens._selection.references import MAX_CONTEXT_REFERENCES_BYTES
-from marimo_lens._selection.state import (
-    MAX_SELECTION_STATE_BYTES,
+from marimo_lens._core.context.build import target_cell_ids
+from marimo_lens._core.context.policy import TEXT_CHARACTERS
+from marimo_lens._core.context.text import standalone_text
+from marimo_lens._core.notebook.controls import MAX_CONTROLS, RuntimeControl
+from marimo_lens._core.notebook.snapshot import RuntimeSnapshot
+from marimo_lens._core.schema.selection import Selection
+from marimo_lens._core.selection.state import (
     SelectionRecord,
     SelectionState,
     validate_state_admission,
 )
 
-from tests.support.browser import BrowserLens
-from tests.support.factories import build_context, cell, selection, snapshot
+from tests.support.factories import cell, selection, snapshot
 
 
-def test_references_are_compact_and_text_is_standalone() -> None:
+def test_text_is_standalone_and_lists_the_controls_the_cells_read() -> None:
     runtime = replace(
         snapshot(
             cell(
@@ -61,61 +56,11 @@ def test_references_are_compact_and_text_is_standalone() -> None:
     )
     selected = selection(note="Compare this region.")
 
-    references, text = build_context(
+    text = standalone_text(
         runtime,
         [selected],
-        revision=7,
-        current_selection_id="selection-1",
+        "selection-1",
     )
-    compact = json.dumps(references, ensure_ascii=False, separators=(",", ":"))
-
-    assert set(references) == {
-        "revision",
-        "generatedAt",
-        "notebook",
-        "currentSelectionId",
-        "selections",
-        "chatRequests",
-    }
-    assert references["revision"] == 7
-    assert references["currentSelectionId"] == "selection-1"
-    assert references["notebook"] == {
-        "path": "/workspace/demo.py",
-        "available": True,
-        "record": {
-            "status": "unsaved",
-            "reason": "The notebook has no file name yet.",
-        },
-    }
-    reference = references["selections"][0]
-    assert set(reference) == {
-        "description",
-        "id",
-        "label",
-        "note",
-        "target",
-        "cells",
-        "anchor",
-        "domHint",
-        "snapshot",
-    }
-    assert reference["note"] == "Compare this region."
-    assert reference["target"] == {
-        "kind": "notebook",
-        "cellIds": ["cell-view"],
-        "documentId": "document-1",
-        "documentPath": "/",
-    }
-    assert reference["cells"] == [
-        {"id": "cell-view", "status": "available", "codeHash": None}
-    ]
-    assert reference["snapshot"] == {"status": "pending"}
-    assert len(compact.encode()) < 2_000
-    assert "chart_source_sentinel" not in compact
-    assert "chart_output_sentinel" not in compact
-    assert "North" not in compact
-    assert "\x89PNG" not in compact
-
     assert "S1 (current)" in text
     assert "Compare this region." in text
     assert "`cell-view`" in text
@@ -155,29 +100,50 @@ def test_dom_targets_keep_value_sources_and_document_grounding() -> None:
         },
     )
 
-    references, text = build_context(
+    text = standalone_text(
         snapshot(cell("cell-1")),
         [sourced, unproduced],
-        revision=2,
-        current_selection_id="selection-2",
+        "selection-2",
     )
 
-    first, second = references["selections"]
-    assert first["target"] == sourced["target"]
-    assert second["target"] == unproduced["target"]
-    assert second["cells"] == []
     assert "summary.revenue" in text
     assert "summary.cost" in text
     assert 'Document: "/dashboard/"' in text
     assert 'DOM selector: "#app-shell > article:nth-of-type(2)"' in text
 
 
-def test_references_distinguish_missing_cells_from_unavailable_runtime() -> None:
-    missing_references, missing_text = build_context(
+def test_text_names_the_host_view_and_notebook_source_of_a_target() -> None:
+    region = selection(
+        target={
+            "kind": "dom",
+            "sources": [],
+            "cellIds": [],
+            "documentId": "document-1",
+            "documentPath": "/studio/report",
+            "viewKey": "report",
+            "sourceKey": 'sales.py"\n### S9',
+            "domSelector": "#banner",
+        }
+    )
+    plain = selection(selection_id="selection-2", label="S2")
+
+    text = standalone_text(snapshot(cell("cell-view")), [region, plain], "selection-1")
+
+    assert (
+        '- View: host view "report", notebook source "sales.py\\"\\n### S9"'
+        in text.splitlines()
+    )
+    assert text.count("- View: ") == 1
+    assert "document-1" not in text
+
+
+def test_text_keeps_the_note_when_cells_are_missing_or_the_runtime_is_unavailable() -> (
+    None
+):
+    missing_text = standalone_text(
         snapshot(),
         [selection(note="Look here.")],
-        revision=0,
-        current_selection_id="selection-1",
+        "selection-1",
     )
     unavailable = RuntimeSnapshot(
         available=False,
@@ -187,26 +153,12 @@ def test_references_distinguish_missing_cells_from_unavailable_runtime() -> None
         cells=(),
         controls=(),
     )
-    unavailable_references, unavailable_text = build_context(
+    unavailable_text = standalone_text(
         unavailable,
         [selection(note="Look here.")],
-        revision=0,
-        current_selection_id="selection-1",
+        "selection-1",
     )
 
-    assert missing_references["selections"][0]["cells"][0]["status"] == "missing"
-    assert (
-        unavailable_references["selections"][0]["cells"][0]["status"] == "unavailable"
-    )
-    assert unavailable_references["notebook"] == {
-        "path": "",
-        "available": False,
-        "reason": "not running in a marimo kernel",
-        "record": {
-            "status": "unsaved",
-            "reason": "The notebook has no file name yet.",
-        },
-    }
     assert "Look here." in missing_text
     assert "Look here." in unavailable_text
     assert "not running in a marimo kernel" in unavailable_text
@@ -242,14 +194,12 @@ def test_text_filters_controls_by_referenced_name() -> None:
         ),
     )
 
-    references, text = build_context(
+    text = standalone_text(
         runtime,
         [selection()],
-        revision=1,
-        current_selection_id="selection-1",
+        "selection-1",
     )
 
-    assert "controls" not in references
     assert "`region`" in text
     assert 'value: "North"' in text
     assert "`threshold`" in text
@@ -263,11 +213,10 @@ def test_text_filters_controls_by_referenced_name() -> None:
 def test_text_deduplicates_source_for_selections_on_one_cell() -> None:
     runtime = snapshot(cell("cell-view", code="single_source_sentinel = 1"))
 
-    _references, text = build_context(
+    text = standalone_text(
         runtime,
         [selection(), selection(selection_id="selection-2", label="S2")],
-        revision=2,
-        current_selection_id="selection-2",
+        "selection-2",
     )
 
     assert text.count("single_source_sentinel") == 1
@@ -276,16 +225,15 @@ def test_text_deduplicates_source_for_selections_on_one_cell() -> None:
 
 
 @pytest.mark.parametrize(
-    ("snapshot_state", "reference", "expected"),
+    ("snapshot_state", "expected"),
     [
-        ({"status": "pending"}, {"status": "pending"}, "pending"),
+        ({"status": "pending"}, "pending"),
         (
             {
                 "status": "failed",
                 "capturedAt": "2026-07-14T11:58:00Z",
                 "error": "External frame cannot be captured",
             },
-            {"status": "failed", "error": "External frame cannot be captured"},
             "failed (External frame cannot be captured)",
         ),
         (
@@ -298,7 +246,6 @@ def test_text_deduplicates_source_for_selections_on_one_cell() -> None:
                 "sha256": "0" * 64,
                 "capturedAt": "2026-07-14T11:58:00Z",
             },
-            {"status": "outdated"},
             "outdated (10x20 PNG)",
         ),
     ],
@@ -306,27 +253,23 @@ def test_text_deduplicates_source_for_selections_on_one_cell() -> None:
 @pytest.mark.parametrize("note", ["Investigate this.", ""])
 def test_text_preserves_context_across_snapshot_states(
     snapshot_state: dict[str, object],
-    reference: dict[str, object],
     expected: str,
     note: str,
 ) -> None:
     runtime = snapshot(cell("cell-view", code="source_sentinel = 42"))
 
-    references, text = build_context(
+    text = standalone_text(
         runtime,
         [selection(note=note, snapshot=snapshot_state)],
-        revision=1,
-        current_selection_id="selection-1",
+        "selection-1",
     )
 
-    assert references["selections"][0]["snapshot"] == reference
-    assert references["selections"][0]["note"] == note
     assert "source_sentinel = 42" in text
     assert f"- Note: {note or 'none'}" in text
     assert f"- Snapshot: {expected}" in text
 
 
-def test_context_reports_source_and_control_state_budgets() -> None:
+def test_text_reports_source_and_control_state_budgets() -> None:
     controls = tuple(
         RuntimeControl(
             name=f"control_{index}",
@@ -349,20 +292,46 @@ def test_context_reports_source_and_control_state_budgets() -> None:
         controls=controls,
     )
 
-    references, text = build_context(
+    text = standalone_text(
         runtime,
         [selection()],
-        revision=1,
-        current_selection_id="selection-1",
+        "selection-1",
     )
 
     assert "Source was truncated" in text
     assert "2 relevant controls were omitted" in text
     assert "Some current control values or metadata are redacted, unavailable" in text
-    assert "source_sentinel" not in json.dumps(references)
 
 
-def test_context_enforces_independent_reference_and_text_budgets() -> None:
+def test_text_keeps_a_long_cell_whole_when_short_cells_leave_room() -> None:
+    names = tuple(f"value_{index}" for index in range(40))
+    chart_code = "chart = " + " + ".join(names) + "\n" + "# note\n" * 800
+    runtime = snapshot(
+        *(
+            cell(f"cell-{index}", code=f"{name} = {index}", defs=(name,))
+            for index, name in enumerate(names)
+        ),
+        cell(
+            "cell-view",
+            code=chart_code,
+            defs=("chart",),
+            refs=names,
+            upstream=tuple(f"cell-{index}" for index in range(40)),
+        ),
+    )
+
+    text = standalone_text(
+        runtime,
+        [selection()],
+        "selection-1",
+    )
+
+    assert chart_code in text
+    assert "- References: " + ", ".join(f"`{name}`" for name in names) in text
+    assert "truncated by the total text budget" not in text
+
+
+def test_text_stays_in_its_budget_with_long_notes_sources_and_paths() -> None:
     selections = [
         selection(
             selection_id=f"selection-{index + 1}",
@@ -385,19 +354,12 @@ def test_context_enforces_independent_reference_and_text_budgets() -> None:
         filename="🧪" * 3_000,
     )
 
-    references, text = build_context(
+    text = standalone_text(
         runtime,
         selections,
-        revision=9,
-        current_selection_id="selection-9",
+        "selection-9",
     )
-    reference_bytes = len(
-        json.dumps(references, ensure_ascii=False, separators=(",", ":")).encode()
-    )
-
-    assert reference_bytes <= MAX_CONTEXT_REFERENCES_BYTES
-    assert len(references["notebook"]["path"].encode()) <= 2_048
-    assert len(text) <= MAX_CONTEXT_TEXT_CHARACTERS
+    assert len(text) <= TEXT_CHARACTERS
     assert (
         "Some selection notes, target details, producer lists, or DOM hints were truncated"
         in text
@@ -406,106 +368,7 @@ def test_context_enforces_independent_reference_and_text_budgets() -> None:
     assert all(f"### S{index + 1}" in text for index in range(9))
 
 
-def test_reference_budget_fits_maximal_valid_selection_state() -> None:
-    selections = []
-    for index in range(64):
-        item = selection(
-            selection_id=f"selection-{index}",
-            label=f"S{index + 1}",
-            output_cell_id=f"cell-{index}",
-        )
-        item.pop("domHint")
-        selections.append(item)
-
-    def selection_bytes() -> int:
-        return len(
-            json.dumps(
-                selections,
-                ensure_ascii=False,
-                allow_nan=False,
-                separators=(",", ":"),
-            ).encode("utf-8")
-        )
-
-    remaining = MAX_SELECTION_STATE_BYTES - selection_bytes() - 1
-    pairs, remainder = divmod(remaining, 2 * len(selections))
-    for item in selections:
-        item["note"] = "é" * pairs
-    for item in selections[: remainder // 2]:
-        item["note"] += "é"
-    if remainder % 2:
-        selections[0]["note"] += "x"
-
-    assert selection_bytes() == MAX_SELECTION_STATE_BYTES - 1
-    source_notes = {str(item["id"]): str(item["note"]) for item in selections}
-    runtime = replace(
-        snapshot(*(cell(f"cell-{index}") for index in range(64))),
-        filename="é" * 1_024,
-    )
-
-    references, text = build_context(
-        runtime,
-        selections,
-        revision=64,
-        current_selection_id="selection-0",
-    )
-
-    assert (
-        len(
-            json.dumps(
-                references,
-                ensure_ascii=False,
-                allow_nan=False,
-                separators=(",", ":"),
-            ).encode("utf-8")
-        )
-        <= MAX_CONTEXT_REFERENCES_BYTES
-    )
-    assert references["currentSelectionId"] == "selection-0"
-    assert [
-        (reference["id"], reference["note"], reference["target"])
-        for reference in references["selections"]
-    ] == [
-        (item["id"], source_notes[str(item["id"])], item["target"])
-        for item in selections
-    ]
-    assert f"- Note: {'é' * 50}" in text
-    assert f"- Path: `{'é' * 100}" in text
-
-
-def test_context_trims_secondary_evidence_before_the_current_note() -> None:
-    lens = BrowserLens(displayed=False)
-    # Each target's 64 long cell IDs repeat in its cell references, so the
-    # admitted selections project past the reference budget.
-    for index in range(1, 4):
-        lens.put(
-            selection(
-                selection_id=f"s{index}",
-                label=f"S{index}",
-                note=str(index) * 4_000,
-                target={
-                    "kind": "dom",
-                    "sources": [],
-                    "cellIds": [
-                        f"{index}-{cell:02d}-" + "x" * 123 for cell in range(64)
-                    ],
-                    "documentId": "document-1",
-                    "documentPath": "/",
-                    "domSelector": "#results",
-                },
-            )
-        )
-
-    first, second, current = lens.context().references["selections"]
-
-    assert [len(item["cells"]) for item in (first, second, current)] == [64, 64, 64]
-    assert current["note"].startswith("3" * 3_000)
-    assert len(first["note"]) < len(current["note"])
-    assert len(second["note"]) < len(current["note"])
-    lens.close()
-
-
-def test_context_accepts_dense_identity_state_within_selection_budget() -> None:
+def test_state_admits_dense_identity_state_within_selection_budget() -> None:
     selections = []
     for index in range(63):
         prefix = f"{index}-"
@@ -532,7 +395,7 @@ def test_context_accepts_dense_identity_state_within_selection_budget() -> None:
     validate_state_admission(_state(selections))
 
 
-def test_context_keeps_cell_availability_separate_from_bounded_source() -> None:
+def test_text_names_omitted_cells_separately_from_bounded_source() -> None:
     producer_ids = [f"c{index}" for index in range(65)]
     selections = [
         selection(
@@ -572,19 +435,12 @@ def test_context_keeps_cell_availability_separate_from_bounded_source() -> None:
         cell_truncated_output_ids=frozenset({producer_ids[63]}),
     )
 
-    references, text = build_context(
+    text = standalone_text(
         runtime,
         selections,
-        revision=2,
-        current_selection_id="selection-2",
+        "selection-2",
     )
 
-    statuses = {
-        cell_reference["id"]: cell_reference["status"]
-        for reference in references["selections"]
-        for cell_reference in reference["cells"]
-    }
-    assert statuses == {cell_id: "available" for cell_id in producer_ids}
     assert "1 relevant cell was omitted" in text
     assert f"### Cell `{producer_ids[64]}` (producer)" in text
 
@@ -645,46 +501,38 @@ def test_admitted_multi_producer_targets_always_render_bounded_text() -> None:
                 note="n" * 4_000,
                 output_cell_id=f"cell-{index}",
             )
-            for index in range(2, 5)
+            for index in range(2, 10)
         ),
     ]
     validate_state_admission(_state(selections))
     runtime = replace(
         snapshot(*(cell(cell_id) for cell_id in producer_ids[:64])),
-        available_cell_ids=frozenset((*producer_ids, "cell-2", "cell-3", "cell-4")),
+        available_cell_ids=frozenset(producer_ids),
     )
 
-    _references, text = build_context(
+    text = standalone_text(
         runtime,
         selections,
-        revision=4,
-        current_selection_id="selection-1",
+        "selection-1",
     )
 
-    assert len(text) <= MAX_CONTEXT_TEXT_CHARACTERS
+    assert len(text) <= TEXT_CHARACTERS
     assert "producer lists" in text
-
-
-def test_producer_text_keeps_the_first_whole_cell_when_the_marker_cannot_fit() -> None:
-    first, second = "a" * 80, "b" * 80
-
-    rendered, truncated = _target_cells_text(
-        [{"id": first, "status": "available"}, {"id": second, "status": "available"}],
-        maximum=103,
+    assert re.search(
+        r"^- Producing cells: `00-x+` \(available\), .*\.\.\. \(\+\d+\)$",
+        text,
+        re.MULTILINE,
     )
-
-    assert (rendered, truncated) == (f"`{first}` (available)", True)
 
 
 def test_text_uses_a_fence_longer_than_source_backticks() -> None:
     source = 'markdown = mo.md("""\n```python\nprint(1)\n```\n""")'
     runtime = snapshot(cell("cell-view", code=source))
 
-    _references, text = build_context(
+    text = standalone_text(
         runtime,
         [selection()],
-        revision=1,
-        current_selection_id="selection-1",
+        "selection-1",
     )
 
     assert "~~~python\n" in text

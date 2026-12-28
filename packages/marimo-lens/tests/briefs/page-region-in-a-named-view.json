@@ -1,0 +1,80 @@
+{
+  "cut": {
+    "request": {
+      "id": "selection-1",
+      "label": "S1",
+      "channel": "selection",
+      "author": {
+        "kind": "person",
+        "source": "os",
+        "id": "Analyst",
+        "name": "Analyst"
+      },
+      "note": "Shorten this headline.",
+      "cellIds": [],
+      "part": {
+        "on": "dom",
+        "values": [],
+        "output": null,
+        "id": null,
+        "document": "/studio/report",
+        "view": "report",
+        "source": "sales.py",
+        "hostPage": true,
+        "selector": "#banner",
+        "element": null,
+        "text": null,
+        "at": [0.25, 0.75]
+      },
+      "selection": {
+        "target": {
+          "cellIds": [],
+          "kind": "dom",
+          "sources": [],
+          "documentId": "document-1",
+          "documentPath": "/studio/report",
+          "viewKey": "report",
+          "sourceKey": "sales.py",
+          "hostPage": true,
+          "domSelector": "#banner"
+        },
+        "lines": null,
+        "domHint": {
+          "tag": "h1",
+          "text": "Revenue grew in every region",
+          "path": "h1",
+          "bounds": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0
+          }
+        },
+        "description": {
+          "label": "Quarterly report headline"
+        },
+        "snapshot": {
+          "status": "pending",
+          "width": null,
+          "height": null
+        }
+      },
+      "comments": []
+    },
+    "cells": [],
+    "unavailable": null,
+    "dataflow": [],
+    "mutates": [],
+    "earlier": [],
+    "coverage": "complete",
+    "evidence": [],
+    "marks": [],
+    "checks": [],
+    "others": [],
+    "reader": {
+      "kind": "lens",
+      "image": null
+    }
+  },
+  "brief": "# Request S1 (selection)\n\nAn index of where to look. Inspect the marked page element and any render source the trace names.\n\nNote: \"Shorten this headline.\"\n\nPart: a point on the DOM target \"#banner\", \"Quarterly report headline\".\nView: host view \"report\", notebook source \"sales.py\".\nPointed element: `h1` labeled \"Revenue grew in every region\".\nImage: none (pending).\n\nTrace:\n- Lens traced no notebook cell to the DOM target. Its markup may belong to the page around the notebook.\n\nEarlier requests in this notebook: none recorded.\n\nNext Lens calls:\n- lens.history(): every recorded request, with each statement a change added or removed and where it is now.\n- lens.check() after editing: stale or failed outputs, changed cells, and record issues.\n- lens.reveal(lens.requests[\"S1\"], ...), then lens.resolve(\"S1\", summary=...), with a summary of at most 240 characters."
+}
