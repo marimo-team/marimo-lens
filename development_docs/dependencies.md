@@ -1,167 +1,106 @@
 # Dependencies
 
-The repository uses one [uv](https://docs.astral.sh/uv/) workspace and one
-[pnpm](https://pnpm.io/) workspace. Root manifests own
-shared policy. Each package manifest owns the dependencies it imports and the
-scripts it runs.
+The repository is one [uv](https://docs.astral.sh/uv/) workspace and one
+[pnpm](https://pnpm.io/) workspace. Root manifests own shared policy, and each
+package manifest owns the dependencies it imports and the scripts it runs. Add
+a dependency to the narrowest package that consumes it.
 
-Read this page before changing `pyproject.toml`, a package manifest,
-`pnpm-workspace.yaml`, `uv.lock`, `pnpm-lock.yaml`, or the `html-to-image` patch.
-
-## Workspace ownership
-
-| Surface                                                               | Owner                                                   |
-| --------------------------------------------------------------------- | ------------------------------------------------------- |
-| Python workspace and shared development tools                         | Root `pyproject.toml`                                   |
-| Published Python requirements and build backend                       | `packages/marimo-lens/pyproject.toml`                   |
-| JavaScript package discovery, catalog, patches, trust, and age policy | `pnpm-workspace.yaml`                                   |
-| Shared JavaScript development tools and recursive scripts             | Root `package.json`                                     |
-| Package runtime and development dependencies                          | Each `apps/*/package.json` or `packages/*/package.json` |
-| Resolved Python environment                                           | `uv.lock`                                               |
-| Resolved JavaScript workspace                                         | `pnpm-lock.yaml`                                        |
-
-Add a dependency to the narrowest package that consumes it. A dependency used
-only by the docs app, widget, image capture, protocol, or Python bundle belongs
-in that package manifest.
+| Surface                                            | Owner                                              |
+| -------------------------------------------------- | -------------------------------------------------- |
+| Python workspace and shared development tools      | Root `pyproject.toml`                              |
+| Published requirements and build backend           | `packages/marimo-lens/pyproject.toml`              |
+| JavaScript catalog, patches, trust, and age policy | `pnpm-workspace.yaml`                              |
+| Shared JavaScript tools                            | Root `package.json`                                |
+| Package dependencies                               | App, package, and `scripts/package.json` manifests |
+| Resolved environments                              | `uv.lock` and `pnpm-lock.yaml`                     |
 
 ## Python policy
 
-The root uv configuration excludes releases newer than three days. It exempts
-`agent-plugins` and marimo from that age rule because this project integrates
-their current capability and runtime contracts.
+The root uv configuration excludes releases newer than 3 days and exempts
+`agent-plugins`, marimo, and ty. Lens tracks the current capability and
+runtime contracts of `agent-plugins` and marimo, and type checks with ty 1.
+The published package supports Python 3.11 through 3.15 and declares lower
+bounds only. `uv.lock` pins development versions.
 
-The published package currently requires:
+| Requirement              | Why                                                                 |
+| ------------------------ | ------------------------------------------------------------------- |
+| `agent-plugins>=0.2.4`   | Packaged resources and Python briefings, and the build backend      |
+| `anywidget>=0.9`         | Widget model and transport                                          |
+| `traitlets>=5`           | Synchronized traits                                                 |
+| `marimo>=0.26.1`         | Runtime, capability discovery, and the notebook stream Lens follows |
+| `pydantic>=2.11`         | Transport validation                                                |
+| `typing-extensions>=4.4` | `TypedDict` shapes pydantic validates before Python 3.12            |
+| `hatchling>=1.26.3`      | Build backend with the package's license metadata                   |
 
-- `agent-plugins>=0.2.4` for packaged resources and Python briefings.
-- `anywidget>=0.9` and `traitlets>=5` for the widget model and transport.
-- `marimo>=0.25.2` for notebook runtime, agent capability integration, and the
-  host protocol `code_hash` that cell references carry.
-- `pydantic>=2.11` for transport validation.
+Use `uv sync --locked` for the exact environment. Add example and test
+dependencies individually when they need more than the runtime requirements.
 
-The build backend requires `agent-plugins>=0.2.4` and `hatchling>=1.26.3`, which
-supports the package's license metadata. Runtime and build requirements use
-lower bounds, with resolved versions recorded in `uv.lock` for development.
-The package supports Python 3.11 through 3.15.
+For a Python dependency, update `uv.lock` once, inspect the resolved packages
+and indexes, run the importing package's tests and type checks, then
+`vp run ready`. If the
+age gate blocks the version you need, report the package and version. An
+exception needs an explicit review decision.
 
-The development environment uses plain marimo. Add dependencies for examples
-and tests individually when they need packages beyond the runtime requirements.
+## pnpm policy
 
-Use `uv sync --locked` for an exact existing environment. A manifest change
-requires an intentional lockfile update and review of package names, versions,
-indexes, source archives, and transitive changes.
+`pnpm-workspace.yaml` holds shared versions in the catalog. Manifests use
+`catalog:` for shared external dependencies and `workspace:*` for internal
+edges, and `catalogMode: prefer` resolves matches from the catalog. Its
+`vite` override gives every package the Vite that Vite+ ships, except
+VitePress 1, which runs on its own Vite 6. Keep a dependency local when only one
+package uses it.
 
-## pnpm catalog
+Check the workspace policy before changing the lockfile.
 
-`pnpm-workspace.yaml` centralizes shared JavaScript versions in the catalog.
-Package manifests use `catalog:` for shared external dependencies and
-`workspace:*` for internal package edges.
+- `minimumReleaseAge: 20160`, so a release waits 14 days,
+- `verifyDepsBeforeRun: install`,
+- `blockExoticSubdeps: true`, rejecting non-registry sources,
+- `trustPolicy: no-downgrade` with versioned exceptions,
+- age exceptions for `@marimo-team/*` and the pinned StyleX compiler packages,
+- build permission for `@manzt/uv` and `esbuild` in `allowBuilds`.
 
-`catalogMode: prefer` lets package manifests resolve matching dependencies from
-the workspace catalog. Root overrides keep the Vite alias and VitePress runtime
-compatible with the current Vite+ setup.
+The lint preset and its rule packages have version-specific age exceptions for
+`@cloudflare/oxlint-config@0.2.0`, `@nkzw/oxlint-config@4.1.0`, and
+`@nkzw/eslint-plugin@3.0.0` so pnpm can resolve them during the 14-day window.
+Vite+ 1.7.0 pins its type-aware lint backend to `tsrs@7.1.0-beta.tsrs2`. That
+release lacks the provenance of earlier versions, so its exact version has a
+`trustPolicyExclude` entry.
 
-Use the catalog when more than one workspace package consumes the dependency.
-Keep a package-local dependency in the consuming manifest when no shared policy
-is needed.
+When pnpm blocks an install, report the package, version, and policy. Ask
+before widening `allowBuilds`, trust or age exceptions, or patch scope, and do
+not weaken policy as part of a feature change.
 
-## pnpm supply-chain policy
+The widget imports `@stylexjs/stylex`. The widget package and the Python bundle
+both use `@stylexjs/unplugin`, so Vite+ and esbuild emit the same atomic rules.
 
-The workspace config applies:
-
-- `minimumReleaseAge: 20160`, which admits package releases after 14 days.
-- `verifyDepsBeforeRun: install`, which verifies dependencies before scripts
-  execute.
-- `blockExoticSubdeps: true`, which rejects unexpected non-registry dependency
-  sources.
-- `trustPolicy: no-downgrade`, with explicit versioned exceptions for known
-  packages.
-- Scoped release-age exceptions for current `@marimo-team/*` integrations and
-  the pinned StyleX compiler packages.
-- Explicit build permission for `@manzt/uv` and `esbuild`.
-
-When pnpm blocks an install, report the package, version, policy, and required
-project decision. Do not weaken the workspace policy as an incidental part of a
-feature change.
-
-Review `pnpm-lock.yaml` for registry sources, integrity values, peer changes,
-patch resolution, and unexpected dependency growth.
-
-The widget imports `@stylexjs/stylex`. The widget package and Python browser
-bundle use `@stylexjs/unplugin` so Vite+ and esbuild emit the same
-atomic rules into `widget.css`.
+For a JavaScript dependency, reuse the catalog when it is shared, check
+maintenance, license, contents, install scripts, and release age, and update
+the manifest and `pnpm-lock.yaml` together. Run the owning package's check,
+test, and build, then `vp run lint`, `vp run test`, and `vp run build`, and
+`vp run package` when it reaches the bundle.
 
 ## Patched `html-to-image`
 
-`@marimo-lens/image-capture` depends on exact `html-to-image@1.11.13`. The
-workspace applies `patches/html-to-image@1.11.13.patch`.
-
-The patch adapts upstream DOM cloning and rasterization to Lens's document and
-iframe contract. It covers owner-realm constructors, computed styles, canvas and
-image creation, same-origin iframe cloning, nested resource URLs, open shadow
-roots, scroll geometry, hidden documents, and cross-realm failures.
-
-The compatibility suite is
-`packages/image-capture/tests/evidence/html-to-image-patch.test.ts`. Read
+`@marimo-lens/image-capture` depends on exact `html-to-image@1.11.13`, patched
+by `patches/html-to-image@1.11.13.patch`.
 [Browser and host](browser-and-host.md#rasterization-and-the-html-to-image-patch)
-for the behavior and real-browser matrix.
+lists the required behavior. Use these checks for a dependency update.
 
-An update requires:
+1. Read the exact upstream source and release notes for every patched module.
+2. Drop hunks upstream now provides and rebase the rest onto the new version.
+3. Update the `patchedDependencies` key and catalog version together, then
+   install under the frozen policy.
+4. Run `packages/image-capture/tests/evidence/html-to-image-patch.test.ts` and
+   the other image-capture tests.
+5. In a real browser, capture normal, scrolled, same-origin iframe, open shadow
+   root, and cross-origin output, and cancel a capture.
+6. Rebuild the browser resources and run `vp run ready`.
 
-1. Inspect the exact upstream source and release notes.
-2. Determine which patch hunks upstream now provides.
-3. Rebase every remaining hunk onto the exact new version.
-4. Update the patched-dependency key and catalog version together.
-5. Install with the frozen workspace policy after the lockfile update.
-6. Run the dedicated patch tests and all image-capture tests.
-7. Run owner-document, iframe, scroll, shadow-root, and cancellation scenarios
-   in a real browser.
-8. Rebuild the Python browser resources.
-9. Run `vp run ready` and `vp run package`.
+## Lockfiles
 
-## Add or update a Python dependency
-
-1. Confirm the dependency is needed at runtime, build time, or development time.
-2. Add it to the narrowest owning manifest.
-3. Apply the project's version policy explicitly.
-4. Update `uv.lock` once.
-5. Inspect the resolved packages and source indexes.
-6. Run the importing package's focused tests and type checks.
-7. Run `uv lock --check` and `vp run ready`.
-8. Run `vp run package` for a published or build dependency.
-9. Verify the direct wheel and source-distribution rebuild.
-
-If the project release-age policy blocks the selected version, stop and report
-the exact package and version. A one-command exception requires an explicit
-review decision.
-
-## Add or update a JavaScript dependency
-
-1. Find the package that imports the dependency.
-2. Reuse the workspace catalog when the dependency is shared.
-3. Check maintenance, license, package contents, install scripts, and release
-   age.
-4. Update the manifest and `pnpm-lock.yaml` together.
-5. Inspect added transitive packages and lifecycle-build requests.
-6. Run the owning package check, test, and build.
-7. Run `vp run lint`, `vp run typecheck`, `vp run test`, and `vp run build`.
-8. Rebuild `@marimo-lens/python` when the dependency enters the browser bundle.
-9. Run `vp run package` when distribution contents change.
-
-Ask before expanding `allowBuilds`, trust exclusions, release-age exclusions,
-or patch scope. Each entry changes the workspace supply-chain boundary.
-
-## Lockfile contract
-
-`uv.lock` and `pnpm-lock.yaml` are required repository artifacts. Use locked or
-frozen installs for normal development and CI.
-
-A dependency patch should contain:
-
-- The owning manifest change.
-- The reviewed lockfile change.
-- The source and tests that use the dependency.
-- Build or package evidence when the dependency ships.
-- A focused explanation for a new policy exception or patch.
-
-Avoid unrelated lockfile refreshes. They make provenance and behavior changes
-harder to review.
+`uv.lock` and `pnpm-lock.yaml` are committed. Use locked or frozen installs in
+development and CI. A dependency change holds the manifest change, the reviewed
+lockfile change, the code and tests that use it, build or package evidence when
+it ships, and a reason for any new exception or patch. Review `pnpm-lock.yaml`
+for sources, integrity values, peer changes, patch resolution, and unexpected
+growth, and avoid unrelated lockfile refreshes.

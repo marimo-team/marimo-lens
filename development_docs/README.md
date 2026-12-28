@@ -11,19 +11,20 @@ page.
 
 ## Choose a route
 
-| Task                                                           | Read first                                                     | Continue with                                       |
-| -------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
-| Set up the repository and run Lens                             | [Development](development.md)                                  | [Testing](testing.md)                               |
-| Change targets, selections, revisions, or History              | [Selection state](selection-state.md)                          | [Protocol](protocol.md)                             |
-| Change graph context, controls, text, or images                | [Context and evidence](context-and-evidence.md)                | [Testing](testing.md)                               |
-| Change the request record, its status, the brief, or checks    | [Context and evidence](context-and-evidence.md#request-record) | [Selection state](selection-state.md)               |
-| Change output discovery, DOM targets, iframes, or shadow roots | [Browser and host](browser-and-host.md)                        | [Context and evidence](context-and-evidence.md)     |
-| Change agent connection or feedback                            | [Agent integration](agent-integration.md)                      | [Protocol](protocol.md)                             |
-| Change browser messages or synchronized state                  | [Protocol](protocol.md)                                        | [Selection state](selection-state.md)               |
-| Change bundling, Hatch, or packaged resources                  | [Build and distribution](build-and-distribution.md)            | [Testing](testing.md)                               |
-| Change public or internal documentation                        | [Documentation](documentation.md)                              | [Development](development.md)                       |
-| Add or update a dependency                                     | [Dependencies](dependencies.md)                                | [Testing](testing.md)                               |
-| Prepare and publish a version                                  | [Release](release.md)                                          | [Build and distribution](build-and-distribution.md) |
+| Task                                                           | Read first                                          | Continue with                                       |
+| -------------------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------- |
+| Set up the repository and run Lens                             | [Development](development.md)                       | [Testing](testing.md)                               |
+| Change targets, selections, revisions, or History              | [Selection state](selection-state.md)               | [Protocol](protocol.md)                             |
+| Change graph context, controls, text, or images                | [Context and evidence](context-and-evidence.md)     | [Testing](testing.md)                               |
+| Change the request record, its status, the brief, or checks    | [Request record](request-record.md)                 | [Selection state](selection-state.md)               |
+| Add an adapter or change a port                                | [Ports](ports.md)                                   | [Architecture](architecture.md)                     |
+| Change output discovery, DOM targets, iframes, or shadow roots | [Browser and host](browser-and-host.md)             | [Context and evidence](context-and-evidence.md)     |
+| Change agent connection or feedback                            | [Agent integration](agent-integration.md)           | [Protocol](protocol.md)                             |
+| Change browser messages or synchronized state                  | [Protocol](protocol.md)                             | [Selection state](selection-state.md)               |
+| Change bundling, Hatch, or packaged resources                  | [Build and distribution](build-and-distribution.md) | [Testing](testing.md)                               |
+| Change public or internal documentation                        | [Documentation](documentation.md)                   | [Development](development.md)                       |
+| Add or update a dependency                                     | [Dependencies](dependencies.md)                     | [Testing](testing.md)                               |
+| Prepare and publish a version                                  | [Release](release.md)                               | [Build and distribution](build-and-distribution.md) |
 
 ## Contract owners
 
@@ -56,8 +57,10 @@ parts interact, and which evidence a change requires.
 - [Selection state](selection-state.md) defines targets, selections, revisions,
   image state, resolve, reopen, and History.
 - [Context and evidence](context-and-evidence.md) explains runtime reads,
-  provenance, controls, references, text, image bytes, the brief, the request
-  record, record status, and checks.
+  provenance, controls, references, text, image bytes, and the brief.
+- [Request record](request-record.md) explains the files beside the notebook,
+  record status, and checks.
+- [Ports](ports.md) lists each port's contract and its adapters.
 - [Browser and host](browser-and-host.md) explains notebook output discovery,
   configured DOM roots, document ownership, capture, and presentation.
 - [Agent integration](agent-integration.md) explains code mode, discovery,

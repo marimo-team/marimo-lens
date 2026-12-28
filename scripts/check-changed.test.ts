@@ -97,6 +97,7 @@ it.layer(NodeServices.layer)("changed package checks", (it) => {
         "@marimo-lens/widget#check",
         "@marimo-lens/widget#test",
         "@marimo-lens/e2e#typecheck",
+        "@marimo-lens/e2e#test",
         "@marimo-lens/python#check",
         "@marimo-lens/python#test",
       ]);
@@ -106,6 +107,7 @@ it.layer(NodeServices.layer)("changed package checks", (it) => {
         "@marimo-lens/widget#check",
         "@marimo-lens/widget#test",
         "@marimo-lens/e2e#typecheck",
+        "@marimo-lens/e2e#test",
       ]);
       expect(yield* selectedTasks("packages/brand/src/index.ts")).toEqual([
         "@marimo-lens/brand#check",
@@ -132,13 +134,21 @@ it.layer(NodeServices.layer)("changed package checks", (it) => {
     }),
   );
 
-  it.effect("checks the docs types and the documented examples", () =>
+  it.effect("runs the Python tests when a file they read changes", () =>
     Effect.gen(function* () {
-      expect(yield* selectedTasks("development_docs/testing.md")).toEqual([
+      const documentation = [
         "@marimo-lens/docs#typecheck",
-      ]);
-      expect(yield* selectedTasks("docs/agents.md")).toEqual([
-        "@marimo-lens/docs#typecheck",
+        "@marimo-lens/python#check",
+        "@marimo-lens/python#test",
+      ];
+      expect(yield* selectedTasks("docs/agents.md")).toEqual(documentation);
+      expect(yield* selectedTasks("development_docs/testing.md")).toEqual(documentation);
+      expect(yield* selectedTasks("README.md")).toEqual(documentation.slice(1));
+      expect(
+        yield* selectedTasks("packages/widget/src/notebook/document-identity.cases.json"),
+      ).toEqual([
+        "@marimo-lens/widget#check",
+        "@marimo-lens/widget#test",
         "@marimo-lens/python#check",
         "@marimo-lens/python#test",
       ]);

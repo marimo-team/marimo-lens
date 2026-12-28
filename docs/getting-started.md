@@ -25,14 +25,14 @@ skip the local setup, open the same notebook in molab:
 # /// script
 # requires-python = ">=3.11"
 # dependencies = [
-#     "marimo[recommended]>=0.25.2",
+#     "marimo[recommended]>=0.26.1",
 #     "marimo-lens",
 # ]
 # ///
 
 import marimo
 
-__generated_with = "0.25.2"
+__generated_with = "0.26.1"
 app = marimo.App()
 
 

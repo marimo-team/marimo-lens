@@ -1,74 +1,66 @@
 # Build and distribution
 
-The Python distribution contains the public Python package, one bundled browser
-module, one stylesheet, and the matching Agent Plugin. The build derives every
-distributed resource from repository source and verifies both direct and
-source-distribution builds.
+The published product is the `marimo-lens` Python distribution. It holds the
+Python package, one browser module, one stylesheet, and the Agent Plugin, all
+built from repository source. The TypeScript packages are private workspace
+packages.
 
-[`esbuild`](https://esbuild.github.io/) creates the browser bundle.
-[`StyleX`](https://stylexjs.com/) compiles typed component styles into the
-bundled stylesheet.
-[`Hatchling`](https://hatch.pypa.io/latest/) builds Python archives, and
-[`agent-plugins`](https://github.com/peter-gy/agent-plugins) extends that build
-with the installed Agent Plugin resources.
-
-## Workspace build graph
+[esbuild](https://esbuild.github.io/) bundles the browser code,
+[StyleX](https://stylexjs.com/) compiles typed component styles into the
+stylesheet, [Hatchling](https://hatch.pypa.io/latest/) builds the Python
+archives, and [`agent-plugins`](https://github.com/peter-gy/agent-plugins)
+extends that build with the Agent Plugin.
 
 ```text
-packages/protocol/src
-  -> packages/image-capture/src
-  -> packages/widget/src
-  -> packages/marimo-lens/src/marimo_lens/static/widget.js
+packages/protocol -> packages/image-capture -> packages/widget
+  -> packages/marimo-lens/src/marimo_lens/static/widget.js, widget.css
   -> wheel and source distribution
 
-plugin.json + skills/marimo-lens
-  -> agent-plugins build backend
+packages/brand -> packages/widget, apps/docs
+
+plugin.json + skills/marimo-lens -> agent-plugins backend
   -> wheel and source distribution
 ```
 
-The TypeScript packages are private workspace packages. The published product
-is the `marimo-lens` Python distribution.
+## Build commands
 
-## Workspace packages
+| Outcome                                | Command                            |
+| -------------------------------------- | ---------------------------------- |
+| Build every workspace package and docs | `vp run build`                     |
+| Build the Python browser resources     | `vp run @marimo-lens/python#build` |
+| Rebuild them on every source change    | `vp run @marimo-lens/python#dev`   |
+| Draw the logos and the social card     | `vp run @marimo-lens/brand#build`  |
+| Build the docs with browser resources  | `vp run docs:build`                |
+| Build the wheel for the docs server    | `vp run @marimo-lens/python#wheel` |
+| Build and validate the Python archives | `vp run package`                   |
 
-| Package                      | Build role                                                                 |
-| ---------------------------- | -------------------------------------------------------------------------- |
-| `@marimo-lens/protocol`      | Builds shared schema and bounded-text declarations.                        |
-| `@marimo-lens/image-capture` | Builds the DOM raster and PNG composition library.                         |
-| `@marimo-lens/widget`        | Builds the AnyWidget browser application.                                  |
-| `@marimo-lens/brand`         | Draws the logos and the social card as SVG and PNG.                        |
-| `@marimo-lens/python`        | Runs esbuild against the widget entry and writes Python package resources. |
-| `@marimo-lens/docs`          | Builds the VitePress site and interactive examples.                        |
-
-The docs app declares `@marimo-lens/python` as a workspace build dependency.
-Its Vite+ build task in `apps/docs/vite.config.ts` depends on
-`@marimo-lens/python#build`. Both `vp run docs:build` and recursive workspace
-builds therefore produce browser resources before compiling interactive cells.
-
-The root Vite+ configuration owns workspace formatting, linting, type-aware
-checks, and recursive build orchestration. Package manifests own the
-dependencies and scripts used by that package.
+The root Vite+ configuration owns formatting, linting, type-aware checks, and
+recursive builds. `pnpm exec vp lint .` applies
+[Cloudflare's Oxlint preset](https://github.com/cloudflare/oxlint-config)
+and the widget import boundaries.
+Each package manifest owns its dependencies and scripts. The
+docs build task in `apps/docs/vite.config.ts` depends on
+`@marimo-lens/python#build` and `@marimo-lens/brand#build`, so `vp run docs:build`
+and recursive builds produce browser resources and logos before compiling
+interactive cells.
 
 ## Browser bundle
 
-`packages/marimo-lens/build.ts` runs esbuild with:
+`packages/marimo-lens/build.ts` bundles `packages/widget/src/widget.tsx` as one
+minified ESM file, extracts StyleX into `widget.css` with CSS layers, and writes
+both to `packages/marimo-lens/src/marimo_lens/static/`. A normal build clears
+that directory first. Watch mode keeps the esbuild context alive, adds an inline
+source map, and rewrites on each change. The directory is ignored by Git.
+Python tests that construct `Lens` need it built.
 
-- `packages/widget/src/widget.tsx` as the entry point.
-- ESM output.
-- Bundling and minification for normal builds.
-- An inline source map in watch mode.
-- StyleX extraction with CSS layers.
-- `widget.js` and the extracted `widget.css` written to
-  `packages/marimo-lens/src/marimo_lens/static/`.
+The CI `Browser assets` job prints the size of both files, raw and gzipped, and
+adds a notice to the pull request when they differ from the last build on `main`.
+`scripts/widget-size.ts` writes the comparison, and pushes to `main` record the
+sizes in the Actions cache.
 
-The output directory is removed before a normal bundle build. Watch mode keeps
-the esbuild context alive and writes after source changes.
-
-The static directory is generated and ignored by Git. Component styles belong
-in adjacent `.styles.ts` modules. Shared tokens and primitives live in
-`packages/widget/src/styles/`. `packages/widget/src/widget.css` owns the shadow
-host reset and dock panel geometry driven by imperative layout state. Python tests
-that construct `Lens` need the generated files present locally.
+Component styles live in component style modules and shared tokens in
+`packages/widget/src/styles/`. `packages/widget/src/widget.css` holds only the
+shadow-host reset and the dock geometry that imperative layout drives.
 
 ## Logos and social card
 
@@ -91,7 +83,7 @@ names.
 
 Change the card's words in `src/images.tsx`. `src/social-card.tsx` draws the
 histogram and its selection, and copies the dock's geometry and icons from
-`packages/widget/src/dock/`, so update the card when the dock changes.
+`packages/widget/src/dock/lens-dock/`, so update the card when the dock changes.
 [Satori](https://github.com/vercel/satori) lays it out in Rubik and PT Sans, and
 [resvg](https://github.com/thx/resvg-js) draws the PNGs. Letters in
 the logos are Rubik Medium outlines in `src/outlines.ts`, so an SVG needs no
@@ -100,139 +92,72 @@ font.
 ## Python build
 
 `packages/marimo-lens/pyproject.toml` uses the `agent-plugins` Hatchling backend
-and a custom Hatch hook.
-
-The custom hook:
-
-- Skips generated-resource validation for editable builds.
-- Requires `widget.js` and `widget.css` for wheel and source-distribution builds.
-- Keeps Hatch's forced workspace `.gitignore` out of the source distribution.
-
-Hatch packages `src/marimo_lens` into the wheel and includes the generated
-static directory as an artifact. The source distribution includes the package
-source, build hook, package README, and package manifest. The Agent Plugin
-backend adds its resources from the repository root.
+and the hook in `hatch_build.py`. The hook skips resource checks for editable
+builds, requires `widget.js` and `widget.css` for wheels and source
+distributions, and keeps Hatch's force-included workspace `.gitignore` out of
+the source distribution. The wheel includes the static directory as an
+artifact. The source distribution holds the package source, build hook, README,
+and manifest.
 
 ## Agent Plugin resources
 
-The authored Agent Plugin contract consists of:
-
-- `plugin.json`
-- `skills/marimo-lens/SKILL.md`
-- `skills/marimo-lens/agents/openai.yaml`
-- `skills/marimo-lens/references/setup.md`
-- `skills/marimo-lens/references/selections.md`
-- `skills/marimo-lens/references/targets.md`
-- `skills/marimo-lens/references/workflow.md`
-
-The package manifest points `[tool.agent-plugins].root` to the repository root.
-The build backend packages the plugin tree and records its installed location
-in distribution metadata.
-
-`marimo_lens.agent.plugin()` and `marimo_lens.agent.skill()` resolve these installed
-resources. Their returned paths must identify the same distribution version as
-the imported Python API.
+The plugin manifest is `plugin.json`. The skill in `skills/marimo-lens/`
+contains `SKILL.md`, `agents/openai.yaml` and the files in `references/`.
+`[tool.agent-plugins].root` points at the repository root, and the backend
+packages the tree and records its installed location in the distribution
+metadata. `marimo_lens.skill()` resolves the installed resources, which must
+belong to the same version as the imported API.
 
 The `marimo.agent.capability` entry point registers
-`lens = "marimo_lens._capability"`. That private module exposes the installed
-inventory and complete core skill through native module help. Its empty
-`__all__` keeps the briefing compact. `marimo_lens.agent` owns the public Python
-API and its method documentation.
+`lens = "marimo_lens._capability"`, which exposes the installed core skill
+through module help. [Agent integration](agent-integration.md#capability-discovery)
+covers its behavior.
 
 ## `vp run package`
 
-Run:
-
-```sh
-vp run package
-```
-
-The task performs these steps:
-
-1. Deletes and recreates the ignored root `dist/` artifact directory.
-2. Builds the Python browser resources.
-3. Builds a wheel and source distribution with uv.
-4. Checks both archives with Twine.
-5. Builds a second wheel from the source distribution.
-6. Installs each wheel in a fresh isolated uv environment.
-7. Runs `packages/marimo-lens/tests/smoke_installed.py` against both installations.
-
-The command can access Python package indexes for build and verification
-dependencies. It applies the repository uv age gate while allowing the explicit
-`agent-plugins` and marimo exceptions configured by the project.
-
-The validated outputs are:
+`vp run package` replaces the ignored root `dist/`, builds the browser resources,
+builds a wheel and source distribution with uv, checks both with [Twine](https://twine.readthedocs.io/en/stable/#twine-check), builds
+a second wheel from the source distribution, installs each wheel in a fresh
+isolated environment, and runs `packages/marimo-lens/tests/smoke_installed.py` against both. It
+reaches package indexes, applies the uv age gate, and exempts `agent-plugins`
+and marimo as the project configures.
 
 ```text
 dist/marimo_lens-<version>-py3-none-any.whl
 dist/marimo_lens-<version>.tar.gz
+dist/marimo-lens-<version>-SHA256SUMS
 dist/from-sdist/marimo_lens-<version>-py3-none-any.whl
 ```
 
-The direct wheel and rebuilt wheel prove different boundaries. The direct wheel
-proves the checkout build. The rebuilt wheel proves that the source distribution
-contains the build hook, browser resources, Python source, and Agent Plugin
-inputs required to reconstruct an installable wheel.
+The direct wheel proves the checkout build. The rebuilt wheel proves the source
+distribution holds the build hook, browser resources, Python source, and plugin
+inputs needed to make an installable wheel.
 
-## Installed verification
-
-`packages/marimo-lens/tests/smoke_installed.py` checks:
-
-- Installed distribution version and `marimo_lens.__version__` parity.
-- Required `agent-plugins` metadata.
-- The `marimo.agent.capability` entry point and module import.
-- marimo code-mode capability discovery.
-- Installed Agent Plugin name, versioned path, skill membership, and required
-  skill files.
-- Capability help paths, complete core skill, and a 10,000-character budget.
-- Installed license bytes.
-- Public Python types and callables.
-- JSON-safe `ActivityHandle` values.
-- `Lens` construction, empty context, agent connection, and close.
-
-Python bundle integration tests separately prove that marimo formats `Lens` as
-AnyWidget output, an agent-created Lens cell becomes discoverable, and the
-generated browser source handles a Lens message.
+`packages/marimo-lens/tests/smoke_installed.py` checks the installed version, metadata, capability
+entry point and its discovery by code mode, plugin files, capability help
+within 10,000 characters, license, public names, and a `Lens` round trip.
+`test_bundle_integration.py` separately proves that marimo renders `Lens` as
+AnyWidget output, that an agent-created Lens cell is reachable, and that the
+built browser code handles a Lens message.
 
 ## Generated paths
 
-| Path                                           | Owner                       | Git status                               |
-| ---------------------------------------------- | --------------------------- | ---------------------------------------- |
-| `packages/protocol/dist/`                      | Protocol package build      | Ignored                                  |
-| `packages/image-capture/dist/`                 | Image-capture package build | Ignored                                  |
-| `packages/brand/dist/`                         | Brand package build         | Ignored                                  |
-| `apps/docs/public/brand/marimo-lens-*`         | Documentation build         | Ignored                                  |
-| `packages/widget/dist/`                        | Widget package build        | Ignored                                  |
-| `packages/marimo-lens/src/marimo_lens/static/` | Python browser build        | Ignored                                  |
-| `apps/docs/.vitepress/dist/`                   | Documentation build         | Ignored by the root `.gitignore`         |
-| `dist/`                                        | Python package task         | Ignored and replaced by `vp run package` |
+Rebuild these through their owning command. Git ignores all of them.
 
-Generated artifacts are evidence, not editing surfaces. Rebuild them through
-their owning command.
-
-## Build commands
-
-| Outcome                                           | Command                            |
-| ------------------------------------------------- | ---------------------------------- |
-| Build all workspace packages and docs             | `vp run build`                     |
-| Build the Python browser resources                | `vp run @marimo-lens/python#build` |
-| Watch the Python browser resources                | `vp run @marimo-lens/python#dev`   |
-| Draw the logos and the social card                | `vp run @marimo-lens/brand#build`  |
-| Build public documentation with browser resources | `vp run docs:build`                |
-| Build and validate Python archives                | `vp run package`                   |
+| Path                                           | Owner                   |
+| ---------------------------------------------- | ----------------------- |
+| `packages/*/dist/`                             | Each TypeScript package |
+| `packages/marimo-lens/src/marimo_lens/static/` | Python browser build    |
+| `apps/docs/public/brand/marimo-lens-*`         | Documentation build     |
+| `apps/docs/.vitepress/dist/`                   | Documentation build     |
+| `dist/`                                        | `vp run package`        |
 
 ## Change checklist
 
-For a bundle, Hatch, package manifest, Agent Plugin, or release-verification
-change:
+Check the installed result when changing the bundle, build backend or Agent Plugin.
 
-1. Update the source owner and its focused tests.
-2. Build the Python browser resources.
-3. Run Python bundle and package tests.
-4. Run `vp run ready`.
-5. Run `vp run package`.
-6. Inspect the direct wheel, source distribution, and rebuilt wheel paths.
-7. Confirm the worktree contains no generated noise.
-
-Read [Dependencies](dependencies.md) before changing a build dependency and
-[Release](release.md) before publishing the validated archives.
+1. Update the source and its focused tests.
+2. Build the browser resources and run the bundle and package tests.
+3. Run `vp run ready`.
+4. Inspect the direct wheel, the source distribution, and the rebuilt wheel.
+5. Confirm the worktree has no generated noise.

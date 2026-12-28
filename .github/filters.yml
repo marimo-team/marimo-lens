@@ -22,7 +22,9 @@ lens: &lens
   - README.md
 python:
   - *lens
+  - development_docs/**
   - docs/**
+  - tests/host-protocol/**
 e2e:
   - *lens
   - apps/e2e/**

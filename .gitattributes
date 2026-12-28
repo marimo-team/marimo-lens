@@ -1,1 +1,5 @@
 patches/*.patch text eol=lf
+# The blank line after the last event is part of the SSE framing.
+tests/host-protocol/fixtures/*.sse text eol=lf whitespace=-blank-at-eof
+# An editable install serves the skill from the checkout, and help() has a length limit.
+skills/** text eol=lf
