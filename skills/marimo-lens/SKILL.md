@@ -11,18 +11,17 @@ description: >-
 # Work with marimo Lens
 
 Run `help(cm)` once per kernel. Use Lens for the analyst's selections and
-for requests you open from chat. The record keeps their replies, the code
-they changed and what people say they still want.
+for requests you open from chat. The record keeps each reply, the code it
+changed and what people still want.
 
 Each block runs in a fresh scratchpad. Reconnect in each call and carry
 a label or ID across calls, as in `lens.brief("S1")`. Where a cell fits, a
 string is a cell ID. `lens.history()` also takes a request's label or ID.
-`lens.requests` holds open requests only.
 
 ## Start: request, brief, and code together
 
-Quote a chat instruction in `open_request()` before investigating or editing,
-and read the brief, then the code of the cells it names. Name the request's
+Quote every chat instruction, also an undo, in `open_request()` before you
+investigate or edit, and read the brief, then the code of the cells it names. Name the request's
 cells when known, and pass `requester=` when the message says who is asking.
 
 ```python
@@ -44,12 +43,16 @@ if request.channel == "chat" and not request.cells:
 
 For a `marimo-lens.request` message, use its `fetch` and `resolve` lines.
 The selection is already open. If `request_not_found` signals that this
-opening ended, read `lens.requests` again. For "address my selection",
-replace the `open_request()` line with `request = lens.current`.
+opening ended, read `lens.requests` again. For "address my selections", print
+`lens.requests`, then brief, edit and resolve each one in turn. For a single
+selection, replace the `open_request()` line with `request = lens.current`.
 
 Reading a live brief starts work on that request, as opening a chat request
-does. Until it closes, code runs count for every open request whose brief was
-read, even across agents. Finish unrelated requests separately.
+does. Until it closes, your edits to its cells and those upstream count for
+it.
+
+When a note doubts a result without saying what it should show, say how it is
+computed and ask before you edit. Fix a reported error without asking.
 
 For a selection, look at what the analyst saw. Read the mark's
 target and comments. In marimo's chat, end the call with
@@ -103,8 +106,8 @@ async with cm.get_context() as ctx:
     ctx.run_cell("Hbol")
 ```
 
-marimo raises `StaleCellError` when the cell changed after you read it.
-Read it again and reassess. Verify in a fresh call after queued runs finish.
+On `StaleCellError` the cell changed after you read it. Read it again and
+reassess. Verify in a fresh call after queued runs finish.
 
 ## Verify visual edits
 
@@ -190,9 +193,10 @@ lens.resolve(
 ```
 
 Reveal a selection with `lens.reveal(lens.requests[name], duration_ms=4_000)`.
-Resolve by the label or ID you used to read the brief, since a fresh
-`Request` hides changes made since. On `revision_conflict`, read the brief again and reassess.
-Follow chat instructions over older notes.
+In what the analyst reads, name a cell by what it shows, never by its ID.
+Resolve by the label or ID you used to read the brief, since a fresh `Request`
+hides changes made since. On `revision_conflict`, read the brief again and
+reassess. Follow chat instructions over older notes.
 
 Resolve answered questions even when no edit was needed. Batch requests that
 share an outcome. When a decision belongs to the analyst, ask and keep the
@@ -216,18 +220,12 @@ lens.reveal(
 )
 ```
 
-The Trail ends when it is dismissed or replaced, or a step's cell reruns.
-
 ## Mounting and deeper reference
 
 For `lens_unavailable`, queue `marimo_lens.add_lens_cell(ctx)` inside
 `async with cm.get_context() as ctx`, then connect in a fresh call.
-A live editor normally records beside the notebook. **Stop writing**
-keeps the record in memory for the rest of this kernel. For a lasting
-change at the analyst's request, set `record = "session"` under
-`[tool.marimo-lens]` in the nearest `pyproject.toml` or the notebook's
-script metadata. The notebook takes precedence. Call `marimo_lens.mount()`
-to apply changed settings in place.
+A live editor records beside the notebook. To keep the record in memory at
+the analyst's request, read [Setup](references/setup.md).
 
 Read a packaged reference with
 `print(marimo_lens.skill().file("references/workflow.md").read_text())`.

@@ -110,8 +110,9 @@ lens.resolve(
 
 End the call so the browser can show the result. A rebuilding target
 can leave a notice at the dock. Verify it reattaches. Let the analyst
-read the message before the next reveal. Batch requests only when one
-summary describes their shared outcome.
+read the message before the next reveal. A Trail ends when it is dismissed
+or replaced, or a step's cell reruns. Batch requests only when one summary
+describes their shared outcome.
 
 If your reply reports an agreed reversal with `undoes=`, the earlier
 request can ask whether the analyst still wants it. Reading your reply
