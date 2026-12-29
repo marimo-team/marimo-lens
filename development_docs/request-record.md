@@ -38,20 +38,29 @@ This prevents a request from claiming edits made while disconnected.
 `RequestLedger.serving()` in `_core/record/requests.py` decides which
 open requests count the change.
 
-| Live observation                                                     | Cause                | Requests served                                                  |
-| -------------------------------------------------------------------- | -------------------- | ---------------------------------------------------------------- |
-| A host request ID is present                                         | Neither run nor file | All open requests                                                |
-| No request ID and the document is already saved                      | `from_file=True`     | None                                                             |
-| No request ID, unsaved document and an identifiable running code run | `run`                | All briefed openings, or all open requests when none was briefed |
-| Other live change                                                    | Neither run nor file | All open requests                                                |
+| Live observation                                                     | Cause                | Requests served                                          |
+| -------------------------------------------------------------------- | -------------------- | -------------------------------------------------------- |
+| A host request ID is present                                         | Neither run nor file | All open requests                                        |
+| No request ID and the document is already saved                      | `from_file=True`     | None                                                     |
+| No request ID, unsaved document and an identifiable running code run | `run`                | Briefed openings that trace the cell, as described below |
+| Other live change                                                    | Neither run nor file | All open requests                                        |
+
+A code run's change to a cell counts for each briefed opening whose
+`OpenRequest.traced` holds the cell. `traced_cells()` in
+`_core/context/cut.py` collects the request's cells, those upstream and
+those that change their objects when an agent reads the brief. It returns
+None when the request names no cell or marimo cannot tell a cell's parents,
+and such an opening counts every change. When no briefed opening holds the
+cell, such as a cell the run added, all of them count the change. While no
+brief was read, all open requests do.
 
 `OpenRequest.briefed` stores the last snapshot an agent briefed.
 `open_request()` counts as a read. This snapshot also guards resolution
 by name. A browser timer ending cannot change attribution. Closing the
 opening ends it.
 
-Two agents working concurrently can each get both sets of edits.
-An editor change can count for all open requests, and restoring exactly
+Two agents that edit a cell upstream of both their requests each get both
+edits. An editor change can count for all open requests, and restoring exactly
 the saved code can look like a file edit. When an excluded edit touches
 a cell the request already changed, a single before and after cannot
 separate them. The request keeps that cell. More precise attribution

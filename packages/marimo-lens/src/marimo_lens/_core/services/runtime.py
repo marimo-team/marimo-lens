@@ -5,8 +5,8 @@ label sequence, the record, and the host document Lens follows, and one lock
 orders every operation that reads and changes them together.
 
 The runtime learns each change to the document as it happens, and
-`RequestLedger.serving()` says from its `Cause` which open requests it counts
-for. The resolution of each of those records it, and the requests open beside
+`RequestLedger.serving()` says from its `Cause` and its cell which open
+requests it counts for. The resolution of each of those records it, and the requests open beside
 them stop counting it on cells they had not changed themselves. A change that
 counts for no request, because the notebook file made it or none is open,
 waits as an edit. Edits wait until a moment that means something: a run
@@ -336,10 +336,14 @@ class LensRuntime:
                 ):
                     self._gap(before, changes, at)
                 elif before is not None and changes:
-                    serving = self.requests.serving(cause)
-                    self._exclude(before, changes, serving)
-                    if not serving:
-                        self._take(before, changes, at, cause)
+                    unserved: list[CellChange] = []
+                    for change in changes:
+                        serving = self.requests.serving(cause, change.cell_id)
+                        self._exclude(before, change, serving)
+                        if not serving:
+                            unserved.append(change)
+                    if unserved:
+                        self._take(before, unserved, at, cause)
                 reshaped = before is not None and _outline(before) != _outline(document)
             if settled:
                 self._flush()
@@ -482,12 +486,12 @@ class LensRuntime:
     def _exclude(
         self,
         before: Document,
-        changes: Sequence[CellChange],
+        change: CellChange,
         serving: Sequence[OpenRequest],
     ) -> None:
-        """Keep changes out of the open requests they do not count for, all but `serving`.
+        """Keep a change out of the open requests it does not count for, all but `serving`.
 
-        A request that had already changed a cell keeps the cell, since one
+        A request that had already changed the cell keeps it, since one
         before and after per cell cannot split the two changes.
         """
 
@@ -496,17 +500,10 @@ class LensRuntime:
             if request.id in counting:
                 continue
             start = request.start
-            if start is None:
-                continue
-            self.requests.exclude(
-                request.id,
-                {
-                    change.cell_id: change.after
-                    for change in changes
-                    if _code_of(start, change.cell_id)
-                    == _code_of(before, change.cell_id)
-                },
-            )
+            if start is not None and _code_of(start, change.cell_id) == _code_of(
+                before, change.cell_id
+            ):
+                self.requests.exclude(request.id, {change.cell_id: change.after})
 
     def cover(self, resolving: Sequence[OpenRequest]) -> None:
         """Note the cells these resolutions recorded for the requests open beside them.
@@ -520,8 +517,8 @@ class LensRuntime:
         codes = {
             change.cell_id: change.after
             for request in resolving
-            if request.baseline is not None
-            for change in document_changes(request.baseline, document)
+            if (start := request.start) is not None
+            for change in document_changes(start, document)
         }
         resolved = {request.id for request in resolving}
         for other in self.requests.open():

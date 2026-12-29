@@ -212,6 +212,22 @@ def _dataflow(
     ], mutates
 
 
+def traced_cells(
+    snapshot: RuntimeSnapshot, asked: Sequence[str]
+) -> frozenset[str] | None:
+    """The cells a change for a request about `asked` belongs to, or None for any cell.
+
+    They are `asked`, every cell upstream, and the cells that change their
+    objects in place. Any cell can count when `asked` is empty or marimo does
+    not know a cell's parents.
+    """
+
+    steps, mutators = _dataflow(snapshot, snapshot.notebook_cells(), asked)
+    if not steps or any(step["parents"] is None for step in steps):
+        return None
+    return frozenset(cell["id"] for cell in (*steps, *mutators))
+
+
 def _mutated(code: str, cells: Mapping[str, RuntimeCell]) -> frozenset[str]:
     """Return the objects `code` may change in place, without what the notebook imports."""
 

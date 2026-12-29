@@ -48,19 +48,22 @@ class OpenRequest:
     `baseline` is the host document when the request opened or reopened, or
     None when Lens could not follow the notebook then, for `unfollowed`.
     `concurrent` names every other request the record keeps that was open
-    at the same time, in either
-    channel. Only selection requests have an `owner` Lens. `author` made
-    the request: the person who made a selection, or who asked in chat when
-    the agent that opened it said. `opening` names this opening, which its
-    record lines name: a reopened request has a new one. `recorded` is the
-    newest line that keeps this opening, or None for a selection whose note
-    the person has not saved, which the record does not keep.
+    at the same time, in either channel. Only selection requests have an `owner` Lens. `author` made
+    the request: the person who made a selection or who asked in chat, the
+    analyst unless the agent that opened it named someone. `opening` names
+    this opening, which its record lines name: a reopened request has a new
+    one. `recorded` is the newest line that keeps this opening, or None for a
+    selection whose note the person has not saved, which the record does not
+    keep.
 
-    `briefed`, `excluded`, and `covered` say what happened while this
+    `briefed`, `traced`, `excluded`, and `covered` say what happened while this
     opening was open, and end with it. `briefed` is the request as an agent
-    last read its brief, without its image, or None when none did. `excluded`
-    maps cells to the code that changes serving other work left in them, and
-    `covered` to the code that resolutions beside this request recorded.
+    last read its brief, without its image, or None when none did. `traced`
+    holds the cells that brief traced: the request's own, those upstream, and
+    those that change their objects. It is None when any cell may be the
+    request's, as for one that names no cell. `excluded` maps cells to the
+    code that changes serving other work left in them, and `covered` to the
+    code that resolutions beside this request recorded.
     """
 
     id: str
@@ -76,6 +79,7 @@ class OpenRequest:
     author: RecordActor | None = None
     recorded: OpenedLine | None = None
     briefed: Request | None = None
+    traced: frozenset[str] | None = None
     excluded: Mapping[str, str | None] = field(default_factory=dict)
     covered: Mapping[str, str | None] = field(default_factory=dict)
 

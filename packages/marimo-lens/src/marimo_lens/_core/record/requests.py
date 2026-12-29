@@ -99,25 +99,39 @@ class RequestLedger:
                 )
         self._open[request_id] = replace(self._open[request_id], recorded=line)
 
-    def read(self, request_id: str, briefed: Request) -> None:
+    def read(
+        self, request_id: str, briefed: Request, traced: frozenset[str] | None
+    ) -> None:
         """Note that an agent read the request's brief, which starts its work on it."""
 
-        self._open[request_id] = replace(self._open[request_id], briefed=briefed)
+        self._open[request_id] = replace(
+            self._open[request_id], briefed=briefed, traced=traced
+        )
 
-    def serving(self, cause: Cause) -> tuple[OpenRequest, ...]:
-        """The open requests a change with `cause` counts for.
+    def serving(self, cause: Cause, cell_id: str) -> tuple[OpenRequest, ...]:
+        """The open requests a change to `cell_id` with `cause` counts for.
 
         A change marimo read from the notebook file counts for none. A change
         that arrived in a code run counts for each request whose brief was
-        read, since the host does not say which agent's run it was. Any other
-        change, and a run's while no brief was read, counts for every request.
+        read and traced the cell. When none traced it, such as a new cell, the
+        change counts for each request whose brief was read, since the host
+        does not say which agent's run it was. Any other change, and a run's
+        while no brief was read, counts for every request.
         """
 
         if cause.from_file:
             return ()
         opened = self.open()
         briefed = tuple(request for request in opened if request.briefed is not None)
-        return briefed if cause.run is not None and briefed else opened
+        if cause.run is None or not briefed:
+            return opened
+        if not any(cell_id in (request.traced or ()) for request in briefed):
+            return briefed
+        return tuple(
+            request
+            for request in briefed
+            if request.traced is None or cell_id in request.traced
+        )
 
     def exclude(self, request_id: str, codes: Mapping[str, str | None]) -> None:
         """Start the request's changes to these cells from `codes`, which it did not write."""

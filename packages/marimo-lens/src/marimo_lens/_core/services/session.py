@@ -479,7 +479,7 @@ class LensSession(SessionReads):
             )
             requests.add(request)
             self._runtime.keep(request.id, at=request.opened_at)
-            self._start_work(self._open_requests().requests()[request.id])
+            self._start_work(self._open_requests().requests()[request.id], notebook)
             return request.id
 
     def resolve(

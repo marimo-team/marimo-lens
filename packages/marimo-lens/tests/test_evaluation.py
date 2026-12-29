@@ -110,7 +110,7 @@ def test_the_delivered_message_points_and_its_calls_read_the_graph(
     assert "`fit_years`" in flow
 
 
-def test_two_agents_at_once_each_answer_for_all_the_changes_made_meanwhile() -> None:
+def test_two_agents_at_once_each_answer_for_the_cells_their_brief_named() -> None:
     agents = ScriptedAgents(
         Agent("claude-a", "Claude Code"), Agent("claude-b", "Claude Code")
     )
@@ -136,4 +136,4 @@ def test_two_agents_at_once_each_answer_for_all_the_changes_made_meanwhile() -> 
             [sent["agentId"] for sent in rows[request.id]["deliveries"]],
         )
         for request in (chart, table)
-    ] == [(["chart", "table"], ["claude-a"]), (["chart", "table"], ["claude-b"])]
+    ] == [(["chart"], ["claude-a"]), (["table"], ["claude-b"])]

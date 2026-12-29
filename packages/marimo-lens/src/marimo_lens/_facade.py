@@ -86,8 +86,10 @@ class LensReads:
         values, or images, so read the code of the cells it names.
 
         On a live Lens it also starts the work: the page shows **Working** at the
-        request for up to five minutes, and the edits a code run makes count for
-        every open request whose brief was read. `resolve()` ends it.
+        request for up to five minutes, and an edit your code makes to the
+        request's cells, a cell upstream, or a cell that changes their objects
+        counts for it, as does an edit no open request's dataflow holds.
+        `resolve()` ends it.
 
         Examples:
             ```python
