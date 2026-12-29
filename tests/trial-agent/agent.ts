@@ -1,13 +1,15 @@
 import { createCodex } from "@ai-sdk/harness-codex";
 import { createPi } from "@ai-sdk/harness-pi";
 import { createHarnessSandboxTemplate, HarnessAgent } from "@ai-sdk/harness/agent";
-import { json } from "node:stream/consumers";
+import { createInterface } from "node:readline";
 import { z } from "zod";
 
 import { localSandbox } from "./sandbox.ts";
 
-// Runs one agent, a harness running a model, on one prompt: a `Task` as JSON on
-// stdin, and as JSON on stdout its reply, or the `error` that stopped it.
+// Runs one agent, a harness running a model, for one conversation. Each line of
+// stdin is JSON and gets one line of JSON back on stdout: first a `Task`, answered
+// with `{}` once the harness is ready, then what the person says, answered with
+// the agent's turn. A line that fails is answered with its `error`.
 
 /** Text that `$NAME` or `${NAME:-default}` reads from the environment, so no caller holds it. */
 const Variable = z.string().transform((text) => {
@@ -35,7 +37,7 @@ const Place = z.object({
   /** The whole environment of the agent's commands. */
   env: z.record(z.string(), z.string()),
 });
-const Task = Place.extend({ model: Model, api: Api, prompt: z.string() });
+const Task = Place.extend({ model: Model, api: Api });
 type Task = z.infer<typeof Task>;
 
 const harnesses = {
@@ -53,7 +55,7 @@ function piProviders({ api, model: { id, provider, reasoning_effort } }: Task) {
     name: id,
     reasoning: true,
     compat: { supportsReasoningEffort: reasoning_effort },
-    input: ["text" as const],
+    input: ["text" as const, "image" as const],
     contextWindow: 128_000,
     maxTokens: 16_000,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -70,7 +72,10 @@ function access({ api, model: { provider } }: Task) {
     : { OPENAI_API_KEY: provider.key, OPENAI_BASE_URL: provider.url };
 }
 
-async function run(task: Task) {
+/** What an agent asks through its question tool, which waits for the person's answer. */
+const Questions = z.object({ questions: z.array(z.object({ id: z.string() })) });
+
+async function converse(task: Task) {
   const sandbox = localSandbox(task);
   const { id, provider } = task.model;
   const agent = new HarnessAgent({
@@ -84,46 +89,90 @@ async function run(task: Task) {
     },
   });
   const session = await agent.createSession({ sandboxId: sandbox.id });
-  const result = await agent.generate({ session, prompt: task.prompt });
-  const steps = result.steps.map(({ text, toolCalls, toolResults }) => ({
-    text,
-    calls: toolCalls.map(({ toolCallId, toolName, input }) => ({
-      toolName,
-      input,
-      output: toolResults.find((done) => done.toolCallId === toolCallId)?.output,
-    })),
-  }));
+  let waiting: Array<Call> = [];
+
+  return async (message: string) => {
+    const answers = waiting.map((call) => answerTo(call, message));
+    const { steps, totalUsage } = await agent.generate(
+      answers.length > 0
+        ? { session, messages: [{ role: "tool", content: answers }] }
+        : { session, prompt: message },
+    );
+    const taken = steps.map(({ text, toolCalls, content }) => ({
+      text,
+      calls: toolCalls.map(({ toolCallId, toolName, input }): Call => {
+        const end = content.find(
+          (part) =>
+            (part.type === "tool-result" || part.type === "tool-error") &&
+            part.toolCallId === toolCallId,
+        );
+        const waits = end === undefined && Questions.safeParse(input).success;
+        const call = { toolCallId, toolName, input, waits };
+        return end?.type === "tool-error"
+          ? { ...call, output: String(end.error) }
+          : { ...call, output: end?.type === "tool-result" ? end.output : undefined };
+      }),
+    }));
+    waiting = taken.flatMap(({ calls }) => calls.filter(({ waits }) => waits));
+    return {
+      text: taken.flatMap(said).join("\n\n"),
+      tokens: totalUsage.inputTokens ?? 0,
+      steps: taken,
+    };
+  };
+}
+
+type Call = {
+  toolCallId: string;
+  toolName: string;
+  input: unknown;
+  output: unknown;
+  /** Whether the agent asked a question with it and waits for the person. */
+  waits: boolean;
+};
+
+function answerTo({ toolCallId, toolName, input }: Call, message: string) {
+  const answers = Object.fromEntries(
+    Questions.parse(input).questions.map(({ id }) => [id, { optionIds: [], freeform: message }]),
+  );
   return {
-    text: steps.flatMap(said).join("\n\n"),
-    tokens: result.totalUsage.inputTokens ?? 0,
-    steps,
+    type: "tool-result" as const,
+    toolCallId,
+    toolName,
+    output: { type: "json" as const, value: { action: "answered", answers } },
   };
 }
 
 /** What the person reads: the agent's words, and any question it still waits on. */
-function said({
-  text,
-  calls,
-}: {
-  text: string;
-  calls: Array<{ input: unknown; output: unknown }>;
-}) {
-  const questions = calls.filter(({ output }) => output === undefined);
+function said({ text, calls }: { text: string; calls: Array<Call> }) {
+  const questions = calls.filter(({ waits }) => waits);
   return [text, ...questions.map(({ input }) => JSON.stringify(input))].filter(Boolean);
 }
 
 async function install(place: z.infer<typeof Place>) {
   const template = await createHarnessSandboxTemplate({ harnesses: [harnesses[place.harness]()] });
   await template?.prepare({ session: localSandbox(place) });
+}
+
+let say: Awaited<ReturnType<typeof converse>> | undefined;
+
+async function answer(line: unknown) {
+  if (say) {
+    return await say(z.string().parse(line));
+  }
+  // Without a model, the harness installs itself and nothing runs.
+  const place = Place.loose().parse(line);
+  if ("model" in place) {
+    say = await converse(Task.parse(line));
+  } else {
+    await install(place);
+  }
   return {};
 }
 
-try {
-  const given = await json(process.stdin);
-  // Without a prompt, the harness installs itself and nothing runs.
-  const place = Place.loose().parse(given);
-  const done = "prompt" in place ? await run(Task.parse(given)) : await install(place);
-  process.stdout.write(JSON.stringify(done));
-} catch (error) {
-  process.stdout.write(JSON.stringify({ error: String(error) }));
+for await (const line of createInterface({ input: process.stdin })) {
+  const reply = await answer(JSON.parse(line)).catch((error: unknown) => ({
+    error: String(error),
+  }));
+  process.stdout.write(`${JSON.stringify(reply)}\n`);
 }

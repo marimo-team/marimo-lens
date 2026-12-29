@@ -16,7 +16,8 @@ import pathlib
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Generator, Mapping, Sequence
+import tempfile
+from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -115,23 +116,24 @@ class Notebook:
 
 @dataclass(frozen=True, slots=True)
 class Reply:
-    """What the agent said, and the run behind it as its harness reports it."""
+    """What the agent said to one message, and the run behind it as its harness reports it."""
 
     text: str
-    used_lens: bool = False
     lens_errors: tuple[str, ...] = ()
     tokens: int = 0
     steps: Sequence[Mapping[str, Any]] = ()
 
 
-Answer = Callable[[Notebook, str], Reply]
-"""How an agent answers a message about the notebook."""
+Answer = Callable[[Notebook, Iterable[str]], Generator[Reply, None, None]]
+"""How an agent answers what the analyst says about the notebook, one message after another."""
 
 
 @dataclass(frozen=True, slots=True)
 class Result:
+    """The replies to each message until one missed a check, and the last one's checks."""
+
     checks: Mapping[str, bool]
-    reply: Reply
+    replies: Sequence[Reply]
 
 
 def run(case: Case, answer: Answer, folder: pathlib.Path) -> Result:
@@ -148,11 +150,22 @@ def run(case: Case, answer: Answer, folder: pathlib.Path) -> Result:
         for draft in case.drafts:
             notebook.type(draft.cell, draft.code)
         for pointed in case.selections:
-            notebook.call("select", pointed.cell, pointed.note)
-        before: State = notebook.call("state")
-        reply = answer(notebook, case.message)
-        left: State = notebook.call("state")
-    return Result(check(case, before, left, reply.text), reply)
+            notebook.call(
+                "select", pointed.cell, pointed.note, pointed.at, pointed.image
+            )
+        turns, replies = case.turns(), []
+        checks: Mapping[str, bool] = {}
+        state: State = notebook.call("state")
+        with contextlib.closing(
+            answer(notebook, (turn.message for turn in turns))
+        ) as answers:
+            for turn, reply in zip(turns, answers, strict=True):
+                before, state = state, notebook.call("state")
+                checks = check(case, turn, before, state, reply.text)
+                replies.append(reply)
+                if not all(checks.values()):
+                    break
+    return Result(checks, replies)
 
 
 @contextlib.contextmanager
@@ -161,8 +174,7 @@ def _opened(
 ) -> Generator[Notebook, None, None]:
     """Serve the notebook to `person` with every cell run, until the block ends."""
 
-    home = folder / person
-    home.mkdir()
+    home = pathlib.Path(tempfile.mkdtemp(prefix=f"{person}-", dir=folder))
     identity = home / "gitconfig"
     identity.write_text(
         f"[user]\n\tname = {person}\n\temail = {person.lower()}@example.com\n"

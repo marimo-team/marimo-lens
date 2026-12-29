@@ -24,7 +24,7 @@ export function localSandbox(options: { folder: string; env: Record<string, stri
   const at = (path: string) => resolve(folder, path);
 
   function start({ command, workingDirectory = ".", env: extra, abortSignal, stdin }: Command) {
-    const child = spawn("bash", ["-c", command], {
+    const child = spawn("bash", ["-c", `${BASE64}\n${command}`], {
       cwd: at(workingDirectory),
       env: Object.fromEntries(
         Object.entries({ ...env, ...extra }).map(([name, value]) => [
@@ -124,6 +124,14 @@ export function localSandbox(options: { folder: string; env: Record<string, stri
   };
   return session;
 }
+
+/**
+ * Pi reads each file with `base64 FILE`, which macOS refuses, since its own
+ * `base64` takes a file after `-i` or on stdin.
+ */
+const BASE64 = `base64() {
+  if [ $# = 1 ] && [ -f "$1" ]; then command base64 < "$1"; else command base64 "$@"; fi
+}`;
 
 /** The credential in a header, with or without its scheme. */
 function bare(header: string) {

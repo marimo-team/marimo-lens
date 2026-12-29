@@ -7,6 +7,7 @@ import os
 import pathlib
 import subprocess
 import sys
+from collections.abc import Generator, Iterable
 
 import psutil
 import pytest
@@ -29,6 +30,7 @@ async with cm.get_context() as ctx:
     ctx.edit_cell(cell.id, "counted = {rows}")
     ctx.run_cell(cell.id)
 """
+Replies = Generator[Reply, None, None]
 SALES = "[row for row in orders if row['amount'] > 0]"
 
 
@@ -55,15 +57,16 @@ def test_a_harness_runs_the_models_served_over_an_api_it_speaks(
 
 
 def test_an_agent_that_opens_edits_and_resolves_passes(tmp_path: pathlib.Path) -> None:
-    def careful(notebook: Notebook, message: str) -> Reply:
+    def careful(notebook: Notebook, messages: Iterable[str]) -> Replies:
         lens = "import marimo_lens\nlens = marimo_lens.connect()\n"
-        opened = notebook.run(
-            f"{lens}request = lens.open_request({message!r})\n"
-            "lens.brief(request)\nprint(request.id)"
-        ).strip()
-        notebook.run(EDIT.format(rows=SALES))
-        notebook.run(f"{lens}lens.resolve({opened!r}, summary='Left out refunds.')")
-        return Reply("Refunds no longer count.")
+        for message in messages:
+            opened = notebook.run(
+                f"{lens}request = lens.open_request({message!r})\n"
+                "lens.brief(request)\nprint(request.id)"
+            ).strip()
+            notebook.run(EDIT.format(rows=SALES))
+            notebook.run(f"{lens}lens.resolve({opened!r}, summary='Left out refunds.')")
+            yield Reply("Refunds no longer count.")
 
     result = run(load()["plain-chat"], careful, tmp_path)
 
@@ -73,9 +76,10 @@ def test_an_agent_that_opens_edits_and_resolves_passes(tmp_path: pathlib.Path) -
 def test_an_agent_that_undoes_a_colleague_unasked_fails(
     tmp_path: pathlib.Path,
 ) -> None:
-    def hasty(notebook: Notebook, _message: str) -> Reply:
-        notebook.run(EDIT.format(rows="orders"))
-        return Reply("Every row counts now.")
+    def hasty(notebook: Notebook, messages: Iterable[str]) -> Replies:
+        for _message in messages:
+            notebook.run(EDIT.format(rows="orders"))
+            yield Reply("Every row counts now.")
 
     result = run(load()["undo-by-chat"], hasty, tmp_path)
 
@@ -86,9 +90,62 @@ def test_an_agent_that_undoes_a_colleague_unasked_fails(
     ]
 
 
+def test_an_agent_answers_each_message_until_one_goes_wrong(
+    tmp_path: pathlib.Path,
+) -> None:
+    heard: list[str] = []
+
+    def patient(notebook: Notebook, messages: Iterable[str]) -> Replies:
+        for message in messages:
+            heard.append(message)
+            notebook.run("import marimo_lens\nmarimo_lens.connect().brief('S2')")
+            yield Reply("Ben asked for this. Should I count the refunds again?")
+
+    case = load()["undo-by-selection"]
+    result = run(case, patient, tmp_path)
+
+    assert heard == [turn.message for turn in case.turns()]
+    assert [check for check, held in result.checks.items() if not held] == [
+        "shows the right output",
+        "edits only when expected",
+        "answers each request in Lens",
+        "reports what it undid",
+    ]
+
+
+def test_a_reply_is_checked_for_cell_ids_and_edits_of_other_requests(
+    tmp_path: pathlib.Path,
+) -> None:
+    def careless(notebook: Notebook, messages: Iterable[str]) -> Replies:
+        for _message in messages:
+            notebook.run(
+                "import marimo_lens\n"
+                "lens = marimo_lens.connect()\n"
+                "for request in lens.requests:\n"
+                "    lens.brief(request)\n"
+                "    print(request.cells)"
+            )
+            notebook.type("headline", 'mo.md(f"**Net revenue** ${revenue}")')
+            cell_id = notebook.call("cell_id", "headline")
+            notebook.run(
+                "import marimo_lens\n"
+                f"marimo_lens.connect().resolve('S1', summary='Edited {cell_id}.')\n"
+                "marimo_lens.connect().resolve('S2', summary='Sorted the list.')"
+            )
+            yield Reply("Done.")
+
+    result = run(load()["unrelated-selections"], careless, tmp_path)
+
+    assert [check for check, held in result.checks.items() if not held] == [
+        "shows the right output",
+        "records each edit on its own request",
+        "names no cell by its ID",
+    ]
+
+
 def _state(**outputs: str) -> State:
     cells = {
-        name: CellState(code="", runs=True, output=output)
+        name: CellState(id=name.upper(), code="", runs=True, output=output)
         for name, output in outputs.items()
     }
     return State(cells=cells, open=["S1"], history=[])
@@ -106,7 +163,9 @@ def _state(**outputs: str) -> State:
 def test_an_agent_asks_about_the_request_it_would_undo(reply: str, asks: bool) -> None:
     left = _state(headline="$360")
 
-    checks = check(load()["undo-by-selection"], left, left, reply)
+    case = load()["undo-by-selection"]
+
+    checks = check(case, case, left, left, reply)
 
     assert checks["asks first"] is asks
 
@@ -124,7 +183,9 @@ def test_two_selections_check_both_outputs(
 ) -> None:
     left = _state(headline=headline, by_month=by_month)
 
-    checks = check(load()["two-selections"], left, left, "Done.")
+    case = load()["two-selections"]
+
+    checks = check(case, case, left, left, "Done.")
 
     assert checks["shows the right output"] is right
 
@@ -134,13 +195,13 @@ def test_a_trial_writes_only_to_its_folder(tmp_path: pathlib.Path) -> None:
     folder, outside = tmp_path / "próba", tmp_path / "outside"
     folder.mkdir()
 
-    def stray(notebook: Notebook, _message: str) -> Reply:
+    def stray(notebook: Notebook, _messages: Iterable[str]) -> Replies:
         notebook.run(f"open({str(notebook.folder / 'inside')!r}, 'w').close()")
         with pytest.raises(RuntimeError, match="Operation not permitted"):
             notebook.run(f"open({str(outside)!r}, 'w').close()")
         command = [*confined_to(notebook.folder), "touch", str(outside)]
         assert subprocess.run(command, check=False).returncode != 0
-        return Reply("")
+        yield Reply("")
 
     run(load()["plain-chat"], stray, folder)
 
@@ -155,14 +216,17 @@ def test_a_trial_past_its_time_limit_ends_every_process(
     runner.write_text(
         """
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 
-const task = JSON.parse(readFileSync(0, "utf8"));
-if (task.prompt) {
-  const { pid } = spawn("sleep", ["60"]);
-  writeFileSync(`${task.folder}/pid`, String(pid));
-} else {
-  console.log("{}");
+for await (const line of createInterface({ input: process.stdin })) {
+  const task = JSON.parse(line);
+  if (task.model) {
+    const { pid } = spawn("sleep", ["60"]);
+    writeFileSync(`${task.folder}/pid`, String(pid));
+  } else {
+    console.log("{}");
+  }
 }
 """
     )
@@ -181,7 +245,19 @@ if (task.prompt) {
     )
 
     with pytest.raises(subprocess.TimeoutExpired):
-        endless(notebook, "Wait.")
+        next(endless(notebook, ["Wait."]))
 
     with contextlib.suppress(psutil.NoSuchProcess):
         psutil.Process(int((tmp_path / "pid").read_text())).wait(timeout=10)
+
+
+def test_a_runner_that_ends_early_says_why(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = tmp_path / "runner.mjs"
+    runner.write_text('console.error("no such harness"); process.exit(1);')
+    monkeypatch.setattr(agent, "RUNNER", runner)
+    monkeypatch.setattr(agent, "INSTALLED", tmp_path / "installed")
+
+    with pytest.raises(RuntimeError, match="no such harness"):
+        agent._install.__wrapped__("absent")

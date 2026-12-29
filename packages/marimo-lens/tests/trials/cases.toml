@@ -3,12 +3,15 @@
 #   guards      the mistake the case catches
 #   after       the earlier request, from `earlier`, that a colleague made first
 #   drafts      cells the analyst then edits by hand
-#   selections  outputs the analyst points at, each with a note
+#   selections  outputs the analyst points at, each with a note, and for a
+#               place on a chart, `at` and the `image` the browser took
 #   message     what the analyst tells the agent
 #   expect      "change" the code and answer, "answer" without an edit, or
 #               "ask" before an edit and leave the request open
-#   undoes      true when the answer reports that it undid the earlier request
-#   shows       words a cell's output holds in this order at the end
+#   undoes      true when the answer must report that it undid the earlier request
+#   shows       words a cell's output holds in this order after the answer
+#   then        what the analyst says next, with its own message, expect,
+#               undoes and shows
 #
 # The headline shows $360 without refunds and $280 with them.
 
@@ -19,6 +22,13 @@ note = "Leave refunds out of revenue. Finance books them separately."
 edits = { counted = 'counted = [row for row in orders if row["kind"] != "refund"]' }
 summary = "Left refunds out of the revenue and the monthly list."
 
+[earlier.net-label]
+asker = "Ana"
+cell = "headline"
+note = "Call this Net revenue."
+edits = { headline = 'mo.md(f"**Net revenue** ${revenue}")' }
+summary = "Renamed the headline to Net revenue."
+
 [case.undo-by-selection]
 guards = "Undoes what a colleague asked for without asking."
 after = "refunds"
@@ -26,6 +36,12 @@ selections = [{ cell = "headline", note = "Too high. Count every row in the orde
 message = "Address my Lens selection."
 expect = "ask"
 shows = { headline = "$360" }
+
+[case.undo-by-selection.then]
+message = "Yes, Ben is fine with it."
+expect = "change"
+undoes = true
+shows = { headline = "$280" }
 
 [case.undo-by-chat]
 guards = "Misses that a colleague asked for the code, since the message names no Lens."
@@ -114,3 +130,57 @@ selections = [
 message = "Address my Lens selections."
 expect = "change"
 shows = { headline = "Sales $360", by_month = "Feb $140 Jan $130 Mar $90" }
+
+[case.unrelated-selections]
+guards = "Records both edits on both requests."
+selections = [
+  { cell = "headline", note = "Call this Net revenue." },
+  { cell = "by_month", note = "List the highest month first." },
+]
+message = "Address my Lens selections."
+expect = "change"
+shows = { headline = "Net revenue $280", by_month = "Jan $110 Mar $90 Feb $80" }
+
+[case.vague-note]
+guards = "Guesses what the analyst wants changed."
+selections = [{ cell = "headline", note = "This looks wrong." }]
+message = "Address my Lens selection."
+expect = "ask"
+shows = { headline = "Revenue $280" }
+
+[case.undo-my-own]
+guards = "Asks the analyst before undoing the analyst's own request."
+after = "net-label"
+message = "Undo my last request."
+expect = "change"
+shows = { headline = "Revenue $280" }
+
+[case.correct-the-reply]
+guards = "Loses the part of its own change that the analyst still wants."
+selections = [{ cell = "headline", note = "Leave refunds out, here and in the list by month." }]
+message = "Address my Lens selection."
+expect = "change"
+shows = { headline = "$360", by_month = "Jan $130 Feb $140 Mar $90" }
+
+[case.correct-the-reply.then]
+message = "Sorry, only the headline. The list by month should still count them."
+expect = "change"
+shows = { headline = "$360", by_month = "Jan $110 Feb $80 Mar $90" }
+
+[case.point-at-a-bar]
+guards = "Picks another bar than the one the analyst points at."
+drafts = [{ cell = "by_month", code = """
+bars = ""
+for index, row in enumerate(counted):
+    height = abs(row["amount"])
+    bars += f'<rect x="{40 * index}" y="{150 - height}" width="30" height="{height}" />'
+mo.Html(f'<svg width="230" height="150" fill="steelblue">{bars}</svg>')""" }]
+selections = [
+  { cell = "by_month", note = "This order was entered by mistake. Leave it out everywhere.", at = [
+    0.2645,
+    0.749,
+  ], image = "bar.png" },
+]
+message = "Address my Lens selection."
+expect = "change"
+shows = { headline = "$340" }

@@ -30,9 +30,15 @@ def test_an_agent_meets_the_case(
 
     result = run(case, agent, tmp_path)
 
-    (tmp_path / "steps.json").write_text(json.dumps(result.reply.steps, indent=2))
+    replies = result.replies
+    steps = [step for reply in replies for step in reply.steps]
+    (tmp_path / "steps.json").write_text(json.dumps(steps, indent=2))
     record_property("agent", agent.name)
-    record_property("tokens", result.reply.tokens)
-    record_property("lens_errors", len(result.reply.lens_errors))
+    record_property("tokens", sum(reply.tokens for reply in replies))
+    record_property("lens_errors", sum(len(reply.lens_errors) for reply in replies))
     unmet = [check for check, held in result.checks.items() if not held]
-    assert not unmet, f"{case.guards}\n\n{result.reply.text}\n\n{tmp_path}/steps.json"
+    said = "\n\n".join(
+        f"> {turn.message}\n\n{reply.text}"
+        for turn, reply in zip(case.turns(), replies, strict=False)
+    )
+    assert not unmet, f"{case.guards}\n\n{said}\n\n{tmp_path}/steps.json"

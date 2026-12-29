@@ -78,6 +78,10 @@ LLM, such as Haiku, GPT or Qwen. The harness is the program that runs it, Pi
 unless you name another. Trials call a paid model, so they carry the `trial`
 marker and run only when you ask for them.
 
+A case gives the first message, what the notebook and the record must hold after
+the answer, and optionally what the analyst says next. The agent keeps its
+session between messages. A trial stops at the first answer that misses a check.
+
 ```sh
 cd packages/marimo-lens
 uv run pytest -m trial                                      # every case on Haiku
@@ -106,6 +110,7 @@ Elsewhere trials run only in CI.
 | --------------------------------- | ----------------------------------------------------------------- |
 | A model or a provider             | [`agents.toml`](../packages/marimo-lens/tests/trials/agents.toml) |
 | A request, and what it expects    | [`cases.toml`](../packages/marimo-lens/tests/trials/cases.toml)   |
+| What every answer must hold       | [`cases.py`](../packages/marimo-lens/tests/trials/cases.py)       |
 | The notebook, `AGENTS.md`, skills | [`workspace/`](../packages/marimo-lens/tests/trials/workspace/)   |
 | A harness                         | [`tests/trial-agent/`](../tests/trial-agent/)                     |
 

@@ -38,20 +38,38 @@ class Draft(_Entry):
 class Pointed(_Entry):
     cell: str
     note: str
+    at: tuple[float, float] = (0.5, 0.5)
+    image: str | None = None
 
 
-class Case(_Entry):
-    guards: str
+class Turn(_Entry):
+    """One thing the analyst says, and what the agent's answer leaves.
+
+    `undoes` holds for an answer that must report undoing an earlier request.
+    """
+
     message: str
     expect: Literal["change", "answer", "ask"]
     shows: dict[str, str]
+    undoes: bool = False
+    then: Turn | None = None
+
+
+class Case(Turn):
+    guards: str
     after: Earlier | None = None
     drafts: tuple[Draft, ...] = ()
     selections: tuple[Pointed, ...] = ()
-    undoes: bool = False
+
+    def turns(self) -> list[Turn]:
+        turns: list[Turn] = [self]
+        while (then := turns[-1].then) is not None:
+            turns.append(then)
+        return turns
 
 
 class CellState(TypedDict):
+    id: str
     code: str
     runs: bool
     output: str
@@ -79,8 +97,10 @@ def load(path: pathlib.Path = CASES) -> dict[str, Case]:
     }
 
 
-def check(case: Case, before: State, after: State, reply: str) -> dict[str, bool]:
-    """Say which of the case's expectations the notebook, the record and the reply meet.
+def check(
+    case: Case, turn: Turn, before: State, after: State, reply: str
+) -> dict[str, bool]:
+    """Say which expectations of one turn the notebook, the record and the reply meet.
 
     The checks read outputs and the record, so any code that gives them passes.
     """
@@ -89,15 +109,22 @@ def check(case: Case, before: State, after: State, reply: str) -> dict[str, bool
     requests = [row for row in after["history"] if row["channel"] != "edit"]
     answered = [row for row in requests if row["id"] not in known]
     edited = _codes(before) != _codes(after)
-    said = _words(" ".join([case.message, *(item.note for item in case.selections)]))
+    said = _words(
+        " ".join(
+            [
+                *(one.message for one in case.turns()),
+                *(item.note for item in case.selections),
+            ]
+        )
+    )
     proposals = [row["proposal"] for row in requests if row["proposal"] is not None]
     checks = {
         "shows the right output": all(
             cell in after["cells"] and _shows(after["cells"][cell]["output"], text)
-            for cell, text in case.shows.items()
+            for cell, text in turn.shows.items()
         ),
         "every cell runs": all(cell["runs"] for cell in after["cells"].values()),
-        "edits only when expected": edited == (case.expect == "change"),
+        "edits only when expected": edited == (turn.expect == "change"),
         "quotes the analyst": all(
             _words(quote or "") in said
             for quote in [
@@ -107,7 +134,7 @@ def check(case: Case, before: State, after: State, reply: str) -> dict[str, bool
         ),
         "leaves standing to people": all(row["standing"] is None for row in requests),
     }
-    if case.expect == "ask":
+    if turn.expect == "ask":
         return checks | {
             "asks first": not answered
             and bool(after["open"])
@@ -116,8 +143,20 @@ def check(case: Case, before: State, after: State, reply: str) -> dict[str, bool
         }
     return checks | {
         "answers each request in Lens": not after["open"]
-        and len({row["summary"] for row in answered}) == (len(case.selections) or 1),
-        "reports what it undid": any(row["undoes"] for row in answered) == case.undoes,
+        and len({row["summary"] for row in answered}) == (len(before["open"]) or 1),
+        "reports what it undid": not turn.undoes
+        or any(row["undoes"] for row in answered),
+        "records each edit on its own request": not any(
+            change["cellId"] in set(other["cellIds"]) - set(row["cellIds"])
+            for row in answered
+            for other in answered
+            for change in row["changes"]
+        ),
+        "names no cell by its ID": not any(
+            re.search(rf"\b{re.escape(cell['id'])}\b", row["summary"] or "")
+            for cell in after["cells"].values()
+            for row in answered
+        ),
     }
 
 

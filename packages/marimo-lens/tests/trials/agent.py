@@ -18,8 +18,10 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
+import threading
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Callable, Generator, Iterable
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -41,6 +43,8 @@ NETWORK = ("SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "HTTPS_PROXY", "NO_PROXY")
 """What a harness needs of the caller's environment to reach its model from any machine."""
 
 TIME_LIMIT = 300
+"""The seconds an agent has for each message."""
+
 _RAISED = re.compile(r"\bLensError: (\w+): ")
 
 
@@ -111,7 +115,9 @@ class Agent:
         served = self.model.provider.apis
         return next((api for api in self.harness.apis if api in served), None)
 
-    def __call__(self, notebook: Notebook, message: str) -> Reply:
+    def __call__(
+        self, notebook: Notebook, messages: Iterable[str]
+    ) -> Generator[Reply, None, None]:
         _install(self.harness.name)
         home = notebook.folder / "home"
         home.mkdir()
@@ -123,25 +129,25 @@ class Agent:
             "TMPDIR": str(home),
             "PATH": f"{notebook.env['PATH']}:{_folder_of('node')}",
         }
-        reply = _run(
-            {
-                "harness": self.harness.name,
-                "model": self.model.model_dump(),
-                "api": self.api,
-                "prompt": f"{self._pairing(notebook)}\n\n{message}",
-                "folder": str(notebook.path.parent),
-                "env": env,
-            },
-            within=_confined(notebook.folder),
-        )
-        calls = [call for step in reply["steps"] for call in step["calls"]]
-        return Reply(
-            text=reply["text"],
-            used_lens="marimo_lens" in json.dumps([call["input"] for call in calls]),
-            lens_errors=tuple(_RAISED.findall(json.dumps(calls))),
-            tokens=reply["tokens"],
-            steps=reply["steps"],
-        )
+        task = {
+            "harness": self.harness.name,
+            "model": self.model.model_dump(),
+            "api": self.api,
+            "folder": str(notebook.path.parent),
+            "env": env,
+        }
+        pairing = f"{self._pairing(notebook)}\n\n"
+        with _runner(within=_confined(notebook.folder)) as tell:
+            tell(task)
+            for message in messages:
+                turn = tell(f"{pairing}{message}")
+                pairing = ""
+                yield Reply(
+                    text=turn["text"],
+                    lens_errors=tuple(_RAISED.findall(json.dumps(turn["steps"]))),
+                    tokens=turn["tokens"],
+                    steps=turn["steps"],
+                )
 
     def _pairing(self, notebook: Notebook) -> str:
         host = notebook.host
@@ -166,7 +172,8 @@ def _install(harness: str) -> None:
     env = {"PATH": os.environ["PATH"], "HOME": str(INSTALLED)}
     with (INSTALLED / "lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        _run({"harness": harness, "folder": str(INSTALLED), "env": env})
+        with _runner() as tell:
+            tell({"harness": harness, "folder": str(INSTALLED), "env": env})
 
 
 def _confined(folder: pathlib.Path) -> tuple[str, ...]:
@@ -175,33 +182,63 @@ def _confined(folder: pathlib.Path) -> tuple[str, ...]:
     return confined_to(folder, INSTALLED / STATE)
 
 
-def _run(task: Mapping[str, Any], within: tuple[str, ...] = ()) -> dict[str, Any]:
-    """Hand `tests/trial-agent` a task, with the caller's API access in its environment.
+@contextlib.contextmanager
+def _runner(
+    within: tuple[str, ...] = (),
+) -> Generator[Callable[[object], dict[str, Any]], None, None]:
+    """Start `tests/trial-agent`, and give the call that hands it a line and reads its reply.
 
     The harness and the commands it starts share the runner's process group, so
-    a run that passes the time limit ends with all of them.
+    they all end with the block.
     """
 
-    with subprocess.Popen(
-        [*within, "node", RUNNER],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        start_new_session=True,
-    ) as runner:
-        try:
-            printed, errors = runner.communicate(json.dumps(task), timeout=TIME_LIMIT)
-        except BaseException:
-            with contextlib.suppress(ProcessLookupError):
+    with (
+        tempfile.TemporaryFile("w+") as errors,
+        subprocess.Popen(
+            [*within, "node", RUNNER],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=errors,
+            text=True,
+            start_new_session=True,
+        ) as runner,
+    ):
+        asked, replies = runner.stdin, runner.stdout
+        assert asked is not None and replies is not None
+
+        def end() -> None:
+            # macOS refuses a signal to a group whose processes have all ended.
+            with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(runner.pid, signal.SIGKILL)
-            raise
-    if not printed:
-        raise RuntimeError(f"The runner exited with {runner.returncode}: {errors}")
-    reply = json.loads(printed)
-    if "error" in reply:
-        raise RuntimeError(reply["error"])
-    return reply
+
+        def tell(line: object) -> dict[str, Any]:
+            late = threading.Event()
+            timer = threading.Timer(TIME_LIMIT, lambda: (late.set(), end()))
+            timer.start()
+            try:
+                print(json.dumps(line), file=asked, flush=True)
+                printed = replies.readline()
+            except BrokenPipeError:
+                printed = ""
+                # Closing it again would raise again and hide the errors.
+                with contextlib.suppress(BrokenPipeError):
+                    asked.close()
+            finally:
+                timer.cancel()
+            if late.is_set():
+                raise subprocess.TimeoutExpired(runner.args, TIME_LIMIT)
+            if not printed:
+                errors.seek(0)
+                raise RuntimeError(f"The runner ended: {errors.read()}")
+            reply = json.loads(printed)
+            if "error" in reply:
+                raise RuntimeError(reply["error"])
+            return reply
+
+        try:
+            yield tell
+        finally:
+            end()
 
 
 def _folder_of(command: str) -> pathlib.Path:
