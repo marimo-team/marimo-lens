@@ -193,6 +193,7 @@ def test_a_reply_names_the_request_it_undid_and_the_earlier_request_asks(
         "kind": "request",
         "request": chat.id,
         "at": reply["resolvedAt"],
+        "author": "Analyst",
     }
     assert earlier["question"] == {"about": "undone"}
 

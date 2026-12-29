@@ -186,7 +186,7 @@ def test_brief_lists_earlier_requests_newest_first_with_status_and_standing(
     assert ", by Analyst, resolved by Agent, standing unset)" in lines[0]
     assert lines[0].endswith(
         '"Show everything": present on `cell-net` (defines net) (upstream) '
-        "(rule: keep it)"
+        "(rule: the asker's own, change it if they ask)"
     )
     assert lines[1].endswith(
         '"Drop refunds": removed on `cell-net` (defines net) (upstream) by S2 '
@@ -224,11 +224,15 @@ def test_brief_lists_the_changes_that_feed_the_request_before_newer_ones_elsewhe
 
     assert rows[0].startswith("- S1 (selection, ")
     assert rows[0].endswith(
-        '"Drop refunds": present on `cell-net` (defines net) (upstream) (rule: keep it)'
+        '"Drop refunds": present on `cell-net` (defines net) (upstream) '
+        "(rule: the asker's own, change it if they ask)"
     )
     assert [row.split(" ")[1] for row in rows[1:]] == ["S4", "S3", "S2"]
     assert all(
-        row.endswith("(unrelated), detached (rule: keep it)") for row in rows[1:]
+        row.endswith(
+            "(unrelated), detached (rule: the asker's own, change it if they ask)"
+        )
+        for row in rows[1:]
     )
 
 

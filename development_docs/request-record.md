@@ -126,7 +126,9 @@ sender even if a newer one exists when the call returns.
 `_core/identity.py` builds actors. Compare kind, identity source and ID.
 A display name alone cannot join identities across sources. Git identities
 use a digest of the normalized email. Other sources include the operating
-system login, a supplied name and the connected agent ID. An edit's
+system login, a supplied name and the connected agent ID. A chat request
+belongs to the analyst, the person whose identity the kernel runs under,
+unless `open_request(requester=...)` names someone else. An edit's
 actor is the notebook file or absent. The recipient of a message and the
 agent named by `resolve(author=...)` answer different questions.
 

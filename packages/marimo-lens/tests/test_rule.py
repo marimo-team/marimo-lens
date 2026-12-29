@@ -20,7 +20,7 @@ from tests.support.scenarios import DROPPED, Team, ben_leaves_2012_out, in_place
 REFUNDS = "net = sales[sales.kind != 'refund']"
 
 
-def _earlier(lens: BrowserLens, notebook: FakeNotebook, author: str) -> str:
+def _earlier(lens: BrowserLens, notebook: FakeNotebook, author: str | None) -> str:
     """Record a request by `author` that filtered refunds out of `cell-net`."""
 
     request = lens.open_request("Drop refunds", cells=["cell-net"], requester=author)
@@ -61,12 +61,26 @@ def test_removing_another_person_s_confirmed_change_asks_first(
     assert _unasked(lens) == [asked.id]
 
 
+def test_a_chat_request_without_a_requester_is_the_analyst_s(
+    notebook: FakeNotebook,
+) -> None:
+    lens = BrowserLens()
+    _earlier(lens, notebook, author=None)
+    asked = lens.open_request("Show every sale", cells=["cell-chart"], requester="Ben")
+
+    assert _earlier_row(lens.brief()).endswith("(rule: ask before undoing it)")
+    notebook.set("cell-net", SALES["cell-net"])
+    assert _unasked(lens) == [asked.id]
+
+
 def test_the_requester_s_own_change_needs_no_question(notebook: FakeNotebook) -> None:
     lens = BrowserLens()
     _earlier(lens, notebook, author="Ana")
     asked = lens.open_request("Show every sale", cells=["cell-chart"], requester="Ana")
 
-    assert _earlier_row(lens.brief()).endswith("(rule: keep it)")
+    assert _earlier_row(lens.brief()).endswith(
+        "(rule: the asker's own, change it if they ask)"
+    )
     notebook.set("cell-net", SALES["cell-net"])
     assert _unasked(lens) == []
     lens.resolve(asked, summary="Showed every sale.")

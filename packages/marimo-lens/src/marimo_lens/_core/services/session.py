@@ -441,7 +441,7 @@ class LensSession(SessionReads):
     ) -> str:
         """Open a chat request, with a new `chat-` ID unless `request_id` names one.
 
-        `requester` is the name of the person who asked, when the agent said.
+        `requester` is the name of the person who asked, the analyst by default.
         """
 
         # Changes made before the request opened are none of its own.
@@ -473,7 +473,7 @@ class LensSession(SessionReads):
                 unfollowed=self._runtime.unfollowed,
                 note=note,
                 cell_ids=cell_ids,
-                author=None
+                author=self._analyst
                 if requester is None
                 else named_person(requester, analyst=self._analyst),
             )

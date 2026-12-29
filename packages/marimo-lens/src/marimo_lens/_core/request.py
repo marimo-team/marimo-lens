@@ -290,8 +290,8 @@ class Request:
             a chat request.
         note (str): The analyst's note, or the chat message as the agent quoted
             it.
-        author (Author | None): Who asked, or None when a chat request does not
-            say.
+        author (Author | None): Who asked: the analyst, unless a chat request
+            names someone else.
         cells (tuple[str, ...]): The IDs of the cells the request is about: a
             selection's producing cells, or the cells the agent named. Each
             indexes `ctx.cells`.

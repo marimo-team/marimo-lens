@@ -366,7 +366,7 @@ class LensWrites(LensReads):
             note: The message, quoted, at most 4,000 characters.
             cells: The cells it is about, at most 16, each a cell ID or
                 `ctx.cells[...]`.
-            requester: Who asked, when the message says: their name or
+            requester: Who asked, the analyst by default: a name or
                 `Author(name, kind="person")`. The request holds them as its
                 `author`, so the record keeps whose request each change served.
 

@@ -126,7 +126,8 @@ class ChatRequest:
         cells: The cells the message is about, each by name or ID.
         id: The request's ID, which the record keeps. Lens gives a request
             without one a new `chat-` ID.
-        requester: The person who asked, by name or as a `person` `Author`.
+        requester: The person who asked, by name or as a `person` `Author`. The
+            analyst by default.
     """
 
     note: str

@@ -260,10 +260,10 @@ class ResolvedLine(_Event):
     """One resolved request, as written to the record.
 
     `opening` is the event ID of the opening this line resolves.
-    `author` made the request: the person who made a selection, or who
-    asked in chat when the agent said. `resolved_by` resolved it, as the
-    resolver named itself. `undoes` names each earlier recorded change the
-    request's edits removed or rewrote that the resolver reported the
+    `author` made the request: the person who made a selection or who asked
+    in chat, or None on a line that does not say. `resolved_by` resolved it,
+    as the resolver named itself. `undoes` names each earlier recorded change
+    the request's edits removed or rewrote that the resolver reported the
     requester agreed to undo.
     """
 

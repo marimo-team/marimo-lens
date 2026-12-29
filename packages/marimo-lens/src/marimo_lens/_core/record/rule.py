@@ -42,10 +42,13 @@ RULE = (
     "status, say what you cannot tell."
 )
 
-Verdict: TypeAlias = Literal["ask", "keep", "free", "restore", "leave", "unknown"]
+Verdict: TypeAlias = Literal[
+    "ask", "own", "keep", "free", "restore", "leave", "unknown"
+]
 
 VERDICTS: Mapping[Verdict, str] = {
     "ask": "ask before undoing it",
+    "own": "the asker's own, change it if they ask",
     "keep": "keep it",
     "free": "withdrawn, change freely",
     "restore": "ask to restore only if you edit it",
@@ -297,7 +300,10 @@ def verdict(row: RecordedRequest, change: RecordedChange, asking: Asking) -> Ver
     standing = row["standing"]
     if standing is not None and standing["value"] == "withdrawn":
         return "free"
-    return "ask" if protects(row, asking) else "keep"
+    if protects(row, asking):
+        return "ask"
+    author = row["author"]
+    return "own" if author is not None and _same(author, asking.requester) else "keep"
 
 
 def _same(author: RecordedActor, requester: RecordActor | None) -> bool:
