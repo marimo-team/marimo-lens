@@ -182,7 +182,7 @@ Unqualified Python paths in this table live in
 ## Validation
 
 Run the owning package's check, test, and build while iterating.
-`pnpm exec vp run check:changed` selects package checks from the Git diff. Run `vp run ready` before handoff.
+`pnpm exec vp run check:changed` selects package checks from the Git diff. Run `vp run ready` before handoff. When a change touches code a model in `tests/model-check/` names, update the model with it, as its README describes.
 
 ## Reference
 

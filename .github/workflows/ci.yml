@@ -53,6 +53,8 @@ jobs:
           vp run @marimo-lens/scripts#test
           vp run @marimo-lens/e2e#test
           git diff --check
+      - name: Run model checks
+        run: vp run @marimo-lens/model-check#test
   build-browser:
     name: Browser assets
     needs: changes
@@ -128,7 +130,9 @@ jobs:
       - name: Test Python
         env:
           UV_PYTHON: ${{ matrix.python-version }}
-        run: vp run --ignore-depends-on pytest
+        run: |
+          vp run @marimo-lens/protocol#build
+          vp run --ignore-depends-on pytest
   javascript:
     name: JavaScript (${{ matrix.os }})
     needs: changes

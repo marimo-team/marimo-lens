@@ -1,4 +1,5 @@
 import { WIDGET_TRANSPORT_VERSION } from "@marimo-lens/protocol";
+import fc from "fast-check";
 import { act } from "react";
 import { expect, test, vi } from "vite-plus/test";
 
@@ -351,3 +352,173 @@ test("a refused Done on an unchanged note ends with its request", async () => {
     widget.close();
   }
 });
+
+type SaveEvent =
+  | "other write"
+  | "handle put"
+  | "deliver trait"
+  | "deliver reply"
+  | "busy kernel"
+  | "trait timeout";
+type SaveModel = {
+  phase: "sent" | "accepted" | "refused" | "sync" | "conflict" | "saved" | "error";
+  kernel: number;
+  visible: number;
+  expected: number;
+  replyAt: number;
+  attempts: number;
+  draft: string;
+  committedAt?: number;
+};
+type NoteKernel = {
+  widget: Widget;
+  state: Widget["state"];
+  response?: { requestId: string; ok: boolean; revision: number };
+};
+
+function noteCommand(event: SaveEvent): fc.AsyncCommand<SaveModel, NoteKernel> {
+  return {
+    toString: () => event,
+    check(model) {
+      switch (event) {
+        case "other write":
+          return model.phase !== "saved" && model.phase !== "error";
+        case "handle put":
+          return model.phase === "sent";
+        case "deliver trait":
+          return model.visible < model.kernel;
+        case "deliver reply":
+          return model.phase === "accepted" || model.phase === "refused";
+        case "trait timeout":
+          return model.phase === "sync" || model.phase === "conflict";
+        case "busy kernel":
+          return ["sent", "accepted", "refused"].includes(model.phase);
+      }
+    },
+    async run(model, real) {
+      const { widget } = real;
+      switch (event) {
+        case "other write":
+          model.kernel++;
+          real.state = { ...real.state, revision: real.state.revision + 1 };
+          break;
+        case "handle put": {
+          const message = put(widget, widget.commands.length - 1);
+          const ok = message.payload.expectedRevision === real.state.revision;
+          if (ok) {
+            real.state = {
+              ...real.state,
+              selections: [{ ...widget.selection, note: message.payload.selection.note }],
+              revision: real.state.revision + 1,
+            };
+          }
+          real.response = { requestId: message.requestId, ok, revision: real.state.revision };
+          model.phase = model.expected === model.kernel ? "accepted" : "refused";
+          if (model.phase === "accepted") {
+            model.kernel++;
+            model.committedAt ??= model.kernel;
+          }
+          model.replyAt = model.kernel;
+          break;
+        }
+        case "deliver trait":
+          model.visible = model.kernel;
+          widget.publish(real.state);
+          break;
+        case "deliver reply": {
+          const response = real.response!;
+          reply(widget, response.requestId, response.revision, response.ok);
+          model.phase = model.phase === "accepted" ? "sync" : "conflict";
+          break;
+        }
+        case "trait timeout":
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(5050);
+          });
+          model.phase = "error";
+          break;
+        case "busy kernel":
+          // However long the reply takes, the note stays on its way. It goes
+          // out again only when the state left the revision it named.
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(20_001);
+          });
+          if (model.visible > model.expected) {
+            model.phase = "sent";
+            model.attempts++;
+            model.expected = model.visible;
+          }
+          break;
+      }
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(26);
+      });
+      if (model.visible >= model.replyAt) {
+        if (model.phase === "sync") {
+          model.phase = "saved";
+        }
+        if (model.phase === "conflict") {
+          model.phase = "sent";
+          model.attempts++;
+          model.expected = model.visible;
+        }
+      }
+      expect(real.state.revision).toBe(model.kernel);
+      expect(widget.state.revision).toBe(model.visible);
+      expect(widget.state.selections[0]?.note).toBe(
+        model.committedAt !== undefined && model.visible >= model.committedAt ? model.draft : "",
+      );
+      expect(widget.commands).toHaveLength(model.attempts);
+      expect(put(widget, model.attempts - 1).payload).toMatchObject({
+        expectedRevision: model.expected,
+        selection: { note: model.draft },
+      });
+      expect(widget.root.querySelector("dialog") === null).toBe(model.phase === "saved");
+      expect(widget.root.querySelector("dialog [role=alert]") !== null).toBe(
+        model.phase === "error",
+      );
+    },
+  };
+}
+
+test("note saves follow the committing put through trait and reply interleavings", async () => {
+  const events = fc.constantFrom<SaveEvent>(
+    "other write",
+    "handle put",
+    "deliver trait",
+    "deliver reply",
+    "busy kernel",
+    "trait timeout",
+  );
+  const commands = fc.commands([events.map(noteCommand)], { maxCommands: 18, size: "large" });
+  vi.useFakeTimers();
+  try {
+    await fc.assert(
+      fc.asyncProperty(
+        commands,
+        fc.constantFrom("", "Review the February totals"),
+        async (steps, draft) => {
+          const widget = modelWidget();
+          try {
+            await save(widget, draft);
+            const model: SaveModel = {
+              phase: "sent",
+              kernel: 4,
+              visible: 4,
+              expected: 4,
+              replyAt: 0,
+              attempts: 1,
+              draft,
+            };
+            await fc.asyncModelRun(() => ({ model, real: { widget, state: widget.state } }), steps);
+          } finally {
+            widget.close();
+          }
+        },
+      ),
+      { seed: 29_124, numRuns: process.env.LENS_MODEL_DEEP ? 250 : 24 },
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+}, 60_000);

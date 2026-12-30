@@ -103,6 +103,10 @@ export default defineConfig({
     ],
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
+      "vitest/expect-expect": [
+        "error",
+        { assertFunctionNames: ["expect", "expect*", "fc.assert"] },
+      ],
     },
     overrides: [
       ...widgetLayerRules,
@@ -166,15 +170,18 @@ export default defineConfig({
       },
       pytest: {
         command: "uv run pytest -q packages/marimo-lens/tests",
-        dependsOn: ["@marimo-lens/python#build"],
+        dependsOn: ["@marimo-lens/python#build", "@marimo-lens/protocol#build"],
         cache: {
           // On macOS, automatic tracking misses the files Python reads under
-          // uv, so the inputs name what the tests read.
+          // uv, so the inputs name what the tests read, including the kernel
+          // models whose traces they replay and the tla-ts version that finds
+          // those traces.
           input: [
             { auto: true },
             "uv.lock",
             "pyproject.toml",
             ".python-version",
+            "pnpm-lock.yaml",
             "packages/marimo-lens/**",
             "packages/protocol/{src,tests}/**",
             "skills/**",
@@ -184,10 +191,13 @@ export default defineConfig({
             "README.md",
             "tests/host-protocol/fixtures/**",
             "packages/widget/src/notebook/document-identity.cases.json",
+            "tests/model-check/kernel/**",
+            "tests/model-check/package.json",
             "!packages/marimo-lens/dist/**",
             "!packages/marimo-lens/node_modules/**",
             "!**/__pycache__/**",
             "!**/.pytest_cache/**",
+            "!**/.hypothesis/**",
           ],
           env: ["UV_PYTHON"],
           // Polars reads the CPU type from this variable on Windows with Python 3.11.

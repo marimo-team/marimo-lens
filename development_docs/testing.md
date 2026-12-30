@@ -8,10 +8,12 @@ consumer cannot silently agree.
 
 ## Focused checks
 
-Build the browser resources before Python tests.
+Build the browser resources before Python tests. The transport parity
+tests also consume the built protocol package.
 
 ```sh
 vp run @marimo-lens/python#build
+vp run @marimo-lens/protocol#build
 uv run pytest -q packages/marimo-lens/tests/test_selection_state.py
 ```
 
@@ -52,12 +54,28 @@ fixture by the distinction the test needs to observe.
 | Adapters                             | Run the [shared contracts](ports.md) on every implementation. `test_core_without_marimo.py` blocks host imports in a fresh interpreter.                               |
 | Agent instructions                   | `test_skill.py` runs the examples. `test_agent.py` covers installed help. `test_rule.py` checks each quotation against the rule.                                      |
 
+[Hypothesis](https://hypothesis.readthedocs.io/) generates edits, batches,
+wire messages and action sequences. The default profile repeats inputs
+for a given test and dependency version. Use the deep profile for longer
+sequences. A failure prints a reduced example to reproduce.
+
+```sh
+HYPOTHESIS_PROFILE=deep uv run pytest -q packages/marimo-lens/tests/properties
+```
+
 ## What Lens hands an agent
 
 `test_evaluation.py` replays [scenarios](../packages/marimo-lens/tests/support/scenarios.py)
 on a headless Lens with expected producers, earlier requests and reversal
 decisions. Use [stored cuts](context-and-evidence.md#brief) to compare
 rendering policies against identical evidence.
+
+## Model checks
+
+The [model inventory](../tests/model-check/README.md) maps bounded TLA+
+models to source and regression tests. Update a model with the code it
+describes. `vp run test` includes model checks. `test_capture_model.py`
+also replays capture witnesses through a Lens.
 
 ## Real-browser evidence
 

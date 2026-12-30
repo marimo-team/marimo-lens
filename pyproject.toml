@@ -4,6 +4,7 @@ members = ["packages/marimo-lens"]
 [dependency-groups]
 dev = [
   "basedpyright>=1.40.2",
+  "hypothesis>=6.170.27",
   "marimo[recommended]>=0.26.1",
   "pyrefly>=1.5.1",
   "pytest>=9.2",
