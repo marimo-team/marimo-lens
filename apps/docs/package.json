@@ -9,12 +9,16 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@fontsource/fira-mono": "^5.3.0",
+    "@fontsource/pt-sans": "^5.3.0",
+    "@fontsource/rubik": "^5.3.1",
     "@marimo-lens/brand": "workspace:*",
     "@marimo-lens/python": "workspace:*",
     "@marimo-team/mdx-marimo": "catalog:",
     "@types/node": "catalog:",
     "portless": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vite-plus": "catalog:",
     "vitepress": "catalog:",
     "vitepress-plugin-llms": "catalog:",

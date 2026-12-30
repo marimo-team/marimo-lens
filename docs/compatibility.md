@@ -1,109 +1,24 @@
 ---
 title: Compatibility
-description: Python, marimo, browser, code-mode, and documentation-version requirements for marimo-lens.
+description: Supported Python and marimo versions, and what Lens does in the editor, in apps, in the browser and on notebook files.
 ---
 
 # Compatibility
 
-Check this page before adding Lens to an existing environment or following an
-agent API from the hosted documentation.
+Lens needs Python 3.11 through 3.15 and marimo 0.26.1 or newer.
 
-## Python and marimo
+| Where                                                                                         | Select and trace | Records code changes | Sends to agents |
+| --------------------------------------------------------------------------------------------- | ---------------- | -------------------- | --------------- |
+| `marimo edit`                                                                                 | Yes              | Yes, once saved      | Yes             |
+| `marimo run`                                                                                  | Yes              | No                   | No              |
+| marimo in the browser ([Pyodide](https://pyodide.org/))                                       | Yes              | No                   | No              |
+| Notebook files, through [Python](./api#notebook-files) or the [command line](./reference/cli) | From the file    | Reads the record     | No              |
 
-| Component     | Supported contract                                        |
-| ------------- | --------------------------------------------------------- |
-| Python        | 3.11 through 3.15                                         |
-| marimo        | 0.26.1 or newer                                           |
-| `marimo-lens` | Install a tagged release from PyPI for released behavior. |
+Where Lens sends nothing, [ask your agent](./agent-connection#use-an-agent-that-receives-no-messages)
+to read the selection.
 
-The package declares no upper marimo version bound. Lens uses public notebook
-rendering plus private marimo runtime, control-state, UI-registry, and code-mode
-APIs. Run the Lens checks again after upgrading marimo when your workflow
-depends on agent connection, graph context, control values, or cell-output capture.
+Lens works in current browsers, with a mouse, a keyboard or touch. It cannot see
+inside frames from another website.
 
-## Mounting Lens
-
-Lens is a separate Python package with its own releases. Install it in the
-notebook's environment alongside marimo.
-
-marimo mounts Lens
-[automatically](https://github.com/marimo-team/marimo/pull/10814) in its editor
-when `marimo-lens` is installed. The first cell that imports marimo shows the
-dock after it runs successfully. A Lens that the notebook creates replaces the
-automatic one. [`automatic_lens()`](./api#automatic-lens) defines when marimo
-adds a Lens.
-
-## Browser
-
-Lens requires a browser with JavaScript and current implementations of these
-Web Platform APIs:
-
-- Document Object Model events and observation.
-- Canvas and PNG encoding.
-- Web Crypto hashing.
-- Blob URLs.
-- Abort signals.
-- Same-origin access for embedded documents that Lens must inspect or capture.
-
-Lens supports keyboard and pointer interaction, coarse-pointer layouts,
-reduced-motion preferences, forced colors, open shadow roots, and accessible
-same-origin iframe documents. A cross-origin iframe remains outside the
-document boundary and can block image capture.
-
-## VS Code native notebooks
-
-Lens positions its dock within the visible output webview. VS Code's code
-editors can cover that webview, including the dock. The marimo VS Code extension
-0.17.3 also omits graph cell IDs from its output DOM, so `Lens()` cannot discover
-those outputs as notebook targets. Use marimo's browser editor for the complete
-selection workflow.
-
-## Code-mode agents
-
-The agent workflow requires an integration that can execute Python in the live
-marimo kernel. Lens calls this environment **code mode**. The same kernel must
-contain the installed `marimo-lens` package and the mounted `Lens` instance.
-
-The package registers `marimo_lens._capability` in marimo's
-`marimo.agent.capability` entry-point group. An agent host can discover that
-capability, read the packaged Agent Skill, and call `connect()` inside the live
-kernel.
-
-[marimo pair](https://marimo.io/pair) connects terminal agents such as Claude
-Code and Codex through its `marimo pair notebook list` and
-`marimo pair execute` commands. marimo's code-mode sidebar is the in-editor
-integration.
-
-[Read the packaged briefing](./agents#read-the-packaged-briefing) from the
-notebook's Python environment. A terminal bootstrap with `uvx` reads an
-isolated installation and requires network access when packages are uncached.
-
-## Hosted docs and released packages
-
-The hosted documentation is built from the repository's `main` branch. PyPI
-publishes tagged releases. The two surfaces can differ between a merge and the
-next release tag.
-
-Check the installed package version:
-
-```python
-from marimo_lens import __version__
-
-print(__version__)
-```
-
-Use the source tree at the matching tag when you need the exact contract for an
-installed release. To test the current `main` documentation against current
-source, create a disposable environment from the repository:
-
-```sh
-uvx --with "marimo-lens @ git+https://github.com/marimo-team/marimo-lens.git@main" \
-  marimo edit notebook.py
-```
-
-The command requires Git and network access. Prefer a tagged PyPI release for
-repeatable projects.
-
-Read [Getting started](./getting-started) for the normal PyPI path. Read
-[Troubleshooting](./troubleshooting) when capability discovery, browser capture,
-or runtime access fails after an upgrade.
+The marimo extension for VS Code (0.17.3) does not say which cell an output
+belongs to, so use marimo's browser editor to select outputs.

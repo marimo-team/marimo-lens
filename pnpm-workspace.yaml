@@ -35,13 +35,18 @@ catalog:
   valibot: ^1.5.0
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
   vite-plus: 1.7.0
-  vitepress: ^1.6.4
+  vitepress: 2.0.0-alpha.21
   vitepress-plugin-llms: 1.15.0
   vue: ^3.5.43
 
+# The llms plugin imports Vite types and runs inside VitePress.
+packageExtensions:
+  vitepress-plugin-llms@1.15.0:
+    dependencies:
+      vite: "*"
+
 overrides:
   vite@*: "catalog:"
-  vitepress>vite: 6.4.3
   nanoid@<3.3.18: 3.3.18
 
 allowBuilds:
@@ -54,7 +59,6 @@ blockExoticSubdeps: true
 trustPolicy: no-downgrade
 trustPolicyExclude:
   - undici-types@6.21.0
-  - vite@5.4.21
   - semver@6.3.1
   - tsrs@7.1.0-beta.tsrs2
 minimumReleaseAgeExclude:

@@ -25,7 +25,8 @@ Build the static site:
 vp run docs:build
 ```
 
-Both tasks build the local `marimo-lens` browser resources before VitePress.
+The dev server gives live examples the `marimo-lens` wheel built from this
+checkout. The static site installs the latest release.
 Generated output appears in `.vitepress/dist/`.
 
 ## Add interactive marimo cells
@@ -76,11 +77,12 @@ page-level `marimo-config` block from generated text.
 
 ## Package ownership
 
+- `api.py` renders Python signatures and docstrings into a Markdown include in
+  `.vitepress/cache/`. Restart the dev server after changing a docstring.
 - `.vitepress/config.mts` owns VitePress navigation, search, metadata, base
   path, build plugins, public directory, and edit links.
 - `.vitepress/theme/` owns VitePress and marimo island presentation.
-- `public/` owns video and other public assets. The build copies the logos into
-  `public/brand/` from `@marimo-lens/brand`.
+- `public/` owns copied brand, video, and other public assets.
 - `../../docs/` owns authored public pages.
 - `.vitepress/dist/` contains generated HTML, assets, Markdown views,
   `llms.txt`, and `llms-full.txt`.

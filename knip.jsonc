@@ -9,8 +9,8 @@
       "entry": ["*.test.ts"],
     },
     "apps/docs": {
-      // Vite+ schedules the Python bundle through run.tasks.build.dependsOn.
-      "ignoreDependencies": ["@marimo-lens/python"],
+      // The workspace Python toolchain runs the API reference generator.
+      "ignoreBinaries": ["uv"],
     },
     "packages/brand": {
       // The build script runs it, and it reads the fonts by file path.

@@ -22,6 +22,7 @@ lens: &lens
   - README.md
 python:
   - *lens
+  - apps/docs/api.py
   - development_docs/**
   - docs/**
   - tests/host-protocol/**

@@ -107,15 +107,6 @@ export default defineConfig({
     overrides: [
       ...widgetLayerRules,
       {
-        files: ["apps/docs/.vitepress/config.mts"],
-        rules: {
-          "import/consistent-type-specifier-style": "off",
-          "typescript/no-unsafe-assignment": "off",
-          "typescript/no-unsafe-type-assertion": "off",
-          "unicorn/prefer-string-replace-all": "off",
-        },
-      },
-      {
         // The widget reports invalid traits, ownership conflicts, and React render failures to the notebook console.
         files: [
           "packages/widget/src/anywidget/model.ts",
@@ -187,6 +178,7 @@ export default defineConfig({
             "packages/marimo-lens/**",
             "packages/protocol/{src,tests}/**",
             "skills/**",
+            "apps/docs/api.py",
             "docs/**",
             "development_docs/**",
             "README.md",
@@ -198,6 +190,8 @@ export default defineConfig({
             "!**/.pytest_cache/**",
           ],
           env: ["UV_PYTHON"],
+          // Polars reads the CPU type from this variable on Windows with Python 3.11.
+          untrackedEnv: ["PROCESSOR_ARCHITECTURE"],
           output: [],
         },
       },

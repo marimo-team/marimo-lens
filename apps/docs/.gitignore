@@ -1,2 +1,3 @@
 .vitepress/cache
 public/brand/marimo-lens-*
+public/quickstart.py

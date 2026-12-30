@@ -88,7 +88,7 @@ Unqualified Python paths in this table live in
 | Browser fixture runtime                          | `apps/e2e/host/`, Playwright config, notebook fixture                                                                                                                          | Host client tests, Chromium projects, and `development_docs/testing.md`                                                                                                                                      |
 | Logos, favicon, social card                      | `packages/brand/src/`                                                                                                                                                          | Brand tests, docs build, and the images in `packages/brand/dist/images/` on a light and a dark ground                                                                                                        |
 | PNG composition                                  | `packages/image-capture/`                                                                                                                                                      | Image-capture tests and real-browser capture                                                                                                                                                                 |
-| Documentation                                    | `docs/` and `apps/docs/`                                                                                                                                                       | Docs build , links, generated text views, desktop and narrow browser checks                                                                                                                                  |
+| Documentation                                    | `docs/` and `apps/docs/`                                                                                                                                                       | `test_docs_examples.py`, docs build, links, generated text views, desktop and narrow browser checks                                                                                                          |
 | Bundling, packaging, or release                  | Vite, Hatch, workspace manifests, `vite.config.ts`, and `scripts/`                                                                                                             | Built assets, `vp run package`, archive checks, and contributor docs                                                                                                                                         |
 
 ## Conventions
@@ -186,8 +186,9 @@ Run the owning package's check, test, and build while iterating.
 
 ## Reference
 
-- [Python API](docs/api.md) describes the public package. The package README is
-  the PyPI entry point.
+- [Python API](docs/api.md) includes the reference that
+  [the generator](apps/docs/api.py) builds from public docstrings.
+  The package README is the PyPI entry point.
 - [Architecture](development_docs/architecture.md) owns state, package,
   transport, and host boundaries.
 - [Maintainer documentation](development_docs/README.md) routes setup, checks,

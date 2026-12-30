@@ -469,7 +469,10 @@ def test_the_brief_places_no_deleted_or_mutating_cell_outside_the_dataflow() -> 
 REPOSITORY = pathlib.Path(__file__).resolve().parents[3]
 # Prose that quotes the rule: the docs, the skill, and the maintainer notes.
 QUOTING = ("docs", "skills", "development_docs", "README.md", "packages/marimo-lens")
-FULL_COPIES = {"skills/marimo-lens/SKILL.md"}
+FULL_COPIES = {
+    "docs/agents.md",
+    "skills/marimo-lens/SKILL.md",
+}
 
 
 def test_every_copy_of_the_rule_matches_the_rule_lens_applies() -> None:

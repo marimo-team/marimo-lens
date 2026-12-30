@@ -46,9 +46,10 @@ exception needs an explicit review decision.
 `pnpm-workspace.yaml` holds shared versions in the catalog. Manifests use
 `catalog:` for shared external dependencies and `workspace:*` for internal
 edges, and `catalogMode: prefer` resolves matches from the catalog. Its
-`vite` override gives every package the Vite that Vite+ ships, except
-VitePress 1, which runs on its own Vite 6. Keep a dependency local when only one
-package uses it.
+`vite` override gives every package the Vite that Vite+ ships, VitePress
+included, which needs VitePress 2 for Vite 8. Keep a dependency local when only
+one package uses it. The package extension for `vitepress-plugin-llms@1.15.0`
+supplies the Vite dependency its plugin types import.
 
 Check the workspace policy before changing the lockfile.
 
