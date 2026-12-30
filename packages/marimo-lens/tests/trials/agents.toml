@@ -1,0 +1,54 @@
+# An agent is a harness running a model.
+#
+# A harness is the program that runs the loop, and `apis` lists the wire APIs it
+# speaks, best first. A model is the LLM inside it, served by a provider at a
+# `url` over the provider's own `apis`. A harness runs the models it shares an
+# API with. The first harness and the first model are the defaults.
+#
+# $NAME stands for an environment variable, and ${NAME:-value} gives a default.
+
+[harness.pi]
+apis = ["anthropic-messages", "openai-completions", "openai-responses"]
+
+[harness.codex]
+apis = ["openai-responses"]
+
+[model.haiku]
+id = "claude-haiku-5-5"
+provider = "anthropic"
+
+[model.sonnet]
+id = "claude-sonnet-5-6"
+provider = "anthropic"
+
+[model.gpt]
+id = "gpt-6-luna"
+provider = "openai"
+
+[model.deepseek]
+id = "deepseek-ai/DeepSeek-V4.1-Flash-1214"
+provider = "wandb"
+reasoning_effort = false # Its endpoint refuses the setting.
+
+[model.qwen]
+id = "Qwen/Qwen4-35B-A3B"
+provider = "wandb"
+
+[model.nemotron]
+id = "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B"
+provider = "wandb"
+
+[provider.anthropic]
+url = "${ANTHROPIC_BASE_URL:-https://api.anthropic.com}"
+key = "$ANTHROPIC_API_KEY"
+apis = ["anthropic-messages"]
+
+[provider.openai]
+url = "${OPENAI_BASE_URL:-https://api.openai.com/v1}"
+key = "$OPENAI_API_KEY"
+apis = ["openai-responses", "openai-completions"]
+
+[provider.wandb]
+url = "https://api.inference.wandb.ai/v1"
+key = "$WANDB_API_KEY"
+apis = ["openai-responses", "openai-completions"]

@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import pathlib
 import pydoc
+import re
 import subprocess
 import sys
 import threading
@@ -77,7 +78,8 @@ def test_capability_help_contains_every_line_of_the_core_skill() -> None:
 
 def test_capability_help_fits_the_external_provider_output_limit() -> None:
     capability = import_module(code_mode.capabilities()["lens"])
-    rendered = pydoc.plain(pydoc.render_doc(capability))
+    # Python 3.11 indents blank lines too.
+    rendered = re.sub(r"(?m)^$", " " * 4, pydoc.plain(pydoc.render_doc(capability)))
 
     # A host cuts help() at 10,000 characters, which leaves 300 for the install
     # path the text ends with.

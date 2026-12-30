@@ -361,11 +361,11 @@ class RecordedRequest(TypedDict):
 
     `note` is the analyst's note for a selection request and the analyst's
     message as the agent quoted it for a chat request. `author` made the
-    request: the person who made a selection, or who asked in chat when the
-    agent that opened it said, and None otherwise. `resolvedBy` resolved
-    it, as the resolver named itself. The `state` starts at `"replied"` and
-    becomes `"read"` when a person marks that reply read or answers a question
-    on it. `readAt` gives the first read time, or None until then.
+    request: the person who made a selection or who asked in chat, or None
+    when the record does not say. `resolvedBy` resolved it, as the resolver
+    named itself. The `state` starts at `"replied"` and becomes `"read"` when a
+    person marks that reply read or answers a question on it. `readAt` gives
+    the first read time, or None until then.
     `standing` is what a person said they still want, or None if unset or
     disputed. `proposal` is the latest unanswered proposal. `summary` is what the
     agent reported when it resolved the request. `cellIds` are the current

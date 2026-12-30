@@ -13,15 +13,19 @@ import sys
 import time
 import urllib.request
 import uuid
-from collections.abc import Generator, Mapping
+from collections.abc import Generator, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 import msgspec
 import psutil
 import pytest
+from marimo._cli.pair.client import PairConnectionError
 from marimo._core import protocol
-from marimo_lens._adapters.marimo_host.discovery import find_host
+from marimo_lens._adapters.marimo_host.discovery import (
+    _catalog_notebook,
+    find_host,
+)
 from marimo_lens._adapters.marimo_host.transport import Endpoint
 
 
@@ -65,15 +69,23 @@ def stop(server: subprocess.Popen[bytes]) -> None:
 
 @contextlib.contextmanager
 def marimo_edit(
-    notebook: pathlib.Path, state: pathlib.Path
+    notebook: pathlib.Path,
+    state: pathlib.Path,
+    *,
+    env: Mapping[str, str] = os.environ,
+    within: Sequence[str] = (),
 ) -> Generator[dict[str, Any], None, None]:
-    """Serve `notebook` with its own `state` folder, and yield its host record."""
+    """Serve `notebook` with its own `state` folder, and yield its host record.
+
+    `within` is a command that runs the server, such as a sandbox.
+    """
 
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     process = subprocess.Popen(
         [
+            *within,
             sys.executable,
             "-m",
             "marimo",
@@ -87,7 +99,7 @@ def marimo_edit(
             "--skip-update-check",
             "--watch",
         ],
-        env={**os.environ, **state_env(state)},
+        env={**env, **state_env(state)},
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -102,6 +114,22 @@ def marimo_edit(
         yield record
     finally:
         stop(process)
+
+
+def started(notebook: pathlib.Path, record: Mapping[str, Any]) -> Endpoint:
+    """Start the kernel of `notebook` on the server of `record`, and return its endpoint."""
+
+    url, token = record["url"], record["token"]
+    deadline = time.monotonic() + 30
+    found = None
+    while found is None:
+        assert time.monotonic() < deadline, "the server does not list the notebook"
+        # The server publishes its record shortly before it listens.
+        with contextlib.suppress(PairConnectionError):
+            found = _catalog_notebook(url, token, os.path.realpath(notebook))
+    host = Endpoint(url, token, found)
+    post(host, "runtime", None, method="PUT", ok=(200, 201, 202, 204))
+    return host
 
 
 def claimed(

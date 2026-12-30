@@ -32,8 +32,10 @@ notebook outside marimo, rename its three JSONL files to match.
 A reply records every change made since its request opened:
 
 - An edit in the marimo editor counts for each open request.
-- An edit an agent makes in code counts for each request whose brief was read.
-  Two agents working at once can each get both agents' edits.
+- An edit an agent makes in code counts for the requests whose brief was read.
+  With several of those, it counts for each one whose dataflow holds the edited
+  cell: its own cells, the cells upstream, and those that change their objects.
+  An edit to any other cell, such as a new one, counts for all of them.
 - An edit to the notebook file from outside marimo counts for none.
 
 Afterwards, Lens keeps following the cells that a request changed. That is how it

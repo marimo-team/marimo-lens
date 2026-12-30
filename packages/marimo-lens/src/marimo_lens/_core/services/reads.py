@@ -18,7 +18,7 @@ from ..context.build import (
     target_cell_ids,
 )
 from ..context.calls import LIVE_READER
-from ..context.cut import BriefRequest, evidence_row, gather
+from ..context.cut import BriefRequest, evidence_row, gather, traced_cells
 from ..context.dataflow import render_dataflow
 from ..context.policy import Policy
 from ..context.text import standalone_text
@@ -167,9 +167,9 @@ class SessionReads:
             request = self._brief_request(requests, reference)
             if request is None:
                 return None
-            if briefing:
-                self._start_work(requests.requests()[request.id])
             snapshot = self._notebook.notebook(requests.cell_ids())
+            if briefing:
+                self._start_work(requests.requests()[request.id], snapshot)
             earlier, coverage = earlier_requests(
                 self._recording.view(snapshot), request.cell_ids or None
             )
@@ -378,12 +378,14 @@ class SessionReads:
             )
         return record.selection
 
-    def _start_work(self, request: Request) -> None:
+    def _start_work(self, request: Request, snapshot: RuntimeSnapshot) -> None:
         """Keep that an agent read the brief of `request`, and show the work."""
 
         if request.mark is not None:
             request = replace(request, mark=replace(request.mark, image=None))
-        self._runtime.requests.read(request.id, request)
+        self._runtime.requests.read(
+            request.id, request, traced_cells(snapshot, request.cells)
+        )
         self._updates.send_work(request.opening, request)
 
     @contextmanager

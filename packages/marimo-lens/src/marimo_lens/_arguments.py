@@ -96,7 +96,7 @@ def request_note(value: object) -> str:
 
 
 def requester(value: object) -> str | None:
-    """The name of the person who made a chat request, or None when the agent cannot say."""
+    """The name of the person who made a chat request, or None for the analyst."""
 
     if value is None:
         return None

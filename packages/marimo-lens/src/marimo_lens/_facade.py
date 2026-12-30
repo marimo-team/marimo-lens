@@ -86,8 +86,10 @@ class LensReads:
         values, or images, so read the code of the cells it names.
 
         On a live Lens it also starts the work: the page shows **Working** at the
-        request for up to five minutes, and the edits a code run makes count for
-        every open request whose brief was read. `resolve()` ends it.
+        request for up to five minutes, and an edit your code makes to the
+        request's cells, a cell upstream, or a cell that changes their objects
+        counts for it, as does an edit no open request's dataflow holds.
+        `resolve()` ends it.
 
         Examples:
             ```python
@@ -366,7 +368,7 @@ class LensWrites(LensReads):
             note: The message, quoted, at most 4,000 characters.
             cells: The cells it is about, at most 16, each a cell ID or
                 `ctx.cells[...]`.
-            requester: Who asked, when the message says: their name or
+            requester: Who asked, the analyst by default: a name or
                 `Author(name, kind="person")`. The request holds them as its
                 `author`, so the record keeps whose request each change served.
 

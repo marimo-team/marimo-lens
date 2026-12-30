@@ -383,7 +383,7 @@ def asking(requests: OpenRequests) -> list[Asking]:
     ]
     found: list[Asking] = []
     for request in opened:
-        brief = requests.brief_request(request.id)
+        brief, start = requests.brief_request(request.id), request.start
         if brief is None:
             continue
         found.append(
@@ -392,11 +392,8 @@ def asking(requests: OpenRequests) -> list[Asking]:
                 title=brief.label or brief.id,
                 requester=brief.author,
                 baseline=None
-                if request.baseline is None
-                else {
-                    cell_id: cell.code
-                    for cell_id, cell in request.baseline.cells.items()
-                },
+                if start is None
+                else {cell_id: cell.code for cell_id, cell in start.cells.items()},
             )
         )
     return found

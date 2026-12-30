@@ -89,4 +89,8 @@ dom_selector = "#report"
 
 Call `marimo_lens.mount()` to apply changes in place. Check that the
 dock appears and that the intended [targets](targets.md) are selectable.
-Change recording settings only at the analyst's request.
+
+Change recording settings only at the analyst's request. **Stop writing**
+keeps the record in memory for the rest of this kernel. For a lasting change,
+set `record = "session"` in the same table. The notebook's script metadata
+takes precedence over `pyproject.toml`.

@@ -3,6 +3,7 @@ packages:
   - packages/*
   - scripts
   - tests/model-check
+  - tests/trial-agent
 
 patchedDependencies:
   html-to-image@1.11.13: patches/html-to-image@1.11.13.patch
@@ -50,10 +51,15 @@ packageExtensions:
 overrides:
   vite@*: "catalog:"
   nanoid@<3.3.18: 3.3.18
+  # The last releases with provenance. The agent trials call neither.
+  "@vercel/functions": 3.7.6
+  "@vercel/oidc": 3.8.1
 
 allowBuilds:
   "@manzt/uv": true
+  cbor-extract: false
   esbuild: true
+  protobufjs: false
 
 minimumReleaseAge: 20160
 verifyDepsBeforeRun: install
@@ -64,6 +70,15 @@ trustPolicyExclude:
   - semver@6.3.1
   - tsrs@7.1.0-beta.tsrs2
 minimumReleaseAgeExclude:
+  - "@ai-sdk/gateway@4.0.180"
+  - "@ai-sdk/harness-codex@2.0.14"
+  - "@ai-sdk/harness-pi@2.0.14"
+  - "@ai-sdk/harness@2.0.14"
+  - "@ai-sdk/mcp@2.0.122"
+  - "@ai-sdk/provider-utils@5.0.99"
+  - "@ai-sdk/provider@4.0.43"
+  - "@modelcontextprotocol/sdk@1.32.3"
+  - "ai@7.1.20"
   - "@cloudflare/oxlint-config@0.2.0"
   - "@nkzw/eslint-plugin@3.0.0"
   - "@nkzw/oxlint-config@4.1.0"

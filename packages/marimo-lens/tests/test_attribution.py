@@ -1,4 +1,4 @@
-"""A change counts for the requests whose briefs were read, as far as its cause says."""
+"""A change counts for the requests its cause and its cell point to."""
 
 from __future__ import annotations
 
@@ -72,7 +72,7 @@ def test_a_run_s_change_counts_for_the_request_whose_brief_was_read() -> None:
 
 
 @pytest.mark.parametrize("together", [True, False], ids=["one agent", "two agents"])
-def test_a_run_s_change_counts_for_every_request_whose_brief_was_read(
+def test_a_run_s_change_counts_for_every_request_whose_dataflow_holds_the_cell(
     together: bool,
 ) -> None:
     lens = headless(SALES)
@@ -96,6 +96,97 @@ def test_a_run_s_change_counts_for_every_request_whose_brief_was_read(
         second.id: ["load", "net"],
         unread.id: [],
     }
+
+
+def test_a_run_s_change_to_one_request_s_cell_counts_for_that_request() -> None:
+    lens = headless(SALES)
+    chart = lens.select("chart", "Label the axis")
+    net = lens.select("net", "Halve it")
+    lens.brief(chart)
+    lens.brief(net)
+    lens.notebook.edit("chart", "chart = [net]", cause=RUN)
+
+    lens.resolve(net, summary="Nothing to do.", author=CLAUDE)
+    lens.resolve(chart, summary="Labeled.", author=CLAUDE)
+
+    assert _changed(lens) == {net.id: [], chart.id: ["chart"]}
+
+
+def test_a_run_s_change_to_a_cell_no_dataflow_holds_counts_for_every_read_request() -> (
+    None
+):
+    lens = headless((*SALES, ("table", "table = sales", "table")))
+    chart = lens.select("chart", "Label the axis")
+    net = lens.select("net", "Halve it")
+    lens.brief(chart)
+    lens.brief(net)
+    lens.notebook.edit("table", "table = [net]", cause=RUN)
+
+    lens.resolve(chart, net, summary="Added a table.", author=CLAUDE)
+
+    assert _changed(lens) == {chart.id: ["table"], net.id: ["table"]}
+
+
+def test_a_request_answers_only_for_the_reversals_in_its_own_dataflow() -> None:
+    lens = headless((*SALES, ("table", "table = sales", "table")))
+    earlier = lens.open_request("Round it", cells=["table"], requester="Ben")
+    lens.notebook.edit("table", "table = [round(x) for x in sales]", cause=RUN)
+    lens.resolve(earlier, summary="Rounded.", author=CLAUDE)
+    chart = lens.select("chart", "Label the axis")
+    table = lens.select("table", "Show it as it was")
+    lens.brief(chart)
+    lens.brief(table)
+    lens.notebook.edit("table", "table = sales", cause=RUN)
+
+    unasked = [row["requestId"] for row in lens.check() if row["code"] == "LR008"]
+    lens.resolve(chart, summary="Nothing to do.", author=CLAUDE)
+
+    assert unasked == [table.id]
+
+
+def test_a_reply_leaves_another_request_s_change_to_that_request() -> None:
+    lens = headless((*SALES, ("table", "table = sales", "table")))
+    earlier = lens.open_request("Round it", cells=["table"])
+    lens.notebook.edit("table", "table = [round(x) for x in sales]", cause=RUN)
+    lens.resolve(earlier, summary="Rounded.", author=CLAUDE)
+    chart = lens.select("chart", "Label the axis")
+    table = lens.select("table", "Sort it")
+    lens.brief(chart)
+    lens.brief(table)
+    lens.notebook.edit("table", "table = sorted(sales)", cause=RUN)
+
+    lens.resolve(chart, summary="Nothing to do.", author=CLAUDE)
+    lens._session.delete_selection(
+        table.id, expected_revision=lens._session.state.revision
+    )
+
+    assert [(edit.serving, _codes(lens, edit)) for edit in _edits(lens)] == [
+        ((table.id,), [("table = [round(x) for x in sales]", "table = sorted(sales)")])
+    ]
+
+
+def test_a_run_s_change_counts_for_a_request_that_names_no_cell() -> None:
+    lens = headless(SALES)
+    chart = lens.select("chart", "Label the axis")
+    lens.brief(chart)
+    chat = lens.open_request("Tidy the notebook")
+    lens.notebook.edit("chart", "chart = [net]", cause=RUN)
+
+    lens.resolve(chart, chat, summary="Labeled.", author=CLAUDE)
+
+    assert _changed(lens) == {chart.id: ["chart"], chat.id: ["chart"]}
+
+
+def test_a_new_cell_counts_for_every_read_request() -> None:
+    lens = headless(SALES)
+    chart = lens.select("chart", "Label the axis")
+    lens.brief(chart)
+    chat = lens.open_request("Tidy the notebook")
+    lens.notebook.edit("helper", "helper = 1", cause=RUN)
+
+    lens.resolve(chart, chat, summary="Added a helper.", author=CLAUDE)
+
+    assert _changed(lens) == {chart.id: ["helper"], chat.id: ["helper"]}
 
 
 def test_a_run_s_change_counts_for_every_request_while_no_brief_was_read() -> None:

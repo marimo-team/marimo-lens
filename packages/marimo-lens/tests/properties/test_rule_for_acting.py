@@ -53,7 +53,15 @@ def test_verdict_agrees_with_the_rule_for_each_status(
     protected = earlier is not None and (
         requester is None or earlier.key != requester.key
     )
-    present = "free" if standing == "withdrawn" else "ask" if protected else "keep"
+    present = (
+        "free"
+        if standing == "withdrawn"
+        else "ask"
+        if protected
+        else "own"
+        if earlier is not None
+        else "keep"
+    )
     change: RecordedChange = row["changes"][0]
     change["status"] = "present"
     assert verdict(row, change, asking) == present
