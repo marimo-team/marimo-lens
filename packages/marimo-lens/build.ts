@@ -16,9 +16,6 @@ const options: BuildOptions = {
   entryNames: "widget",
   entryPoints: ["../widget/src/widget.tsx"],
   format: "esm",
-  loader: {
-    ".svg": "dataurl",
-  },
   minify: true,
   outdir: outputDirectory,
   plugins: [stylex({ useCSSLayers: true })],

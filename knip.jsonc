@@ -12,6 +12,11 @@
       // Vite+ schedules the Python bundle through run.tasks.build.dependsOn.
       "ignoreDependencies": ["@marimo-lens/python"],
     },
+    "packages/brand": {
+      // The build script runs it, and it reads the fonts by file path.
+      "entry": ["src/images.tsx"],
+      "ignoreDependencies": ["@fontsource/pt-sans", "@fontsource/rubik"],
+    },
     "packages/marimo-lens": {
       // build.ts bundles the widget source by file path through esbuild.
       "ignoreDependencies": ["@marimo-lens/widget"],

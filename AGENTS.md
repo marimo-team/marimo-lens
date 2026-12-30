@@ -47,8 +47,8 @@ ownership boundary.
 ## Dependency rule
 
 Dependencies point from composition toward primitives. The Python build
-consumes the widget, the widget consumes image capture and protocol, and image
-capture consumes protocol. Keep cross-package TypeScript imports
+consumes the widget, the widget consumes image capture, protocol and brand, image
+capture consumes protocol, and the docs consume brand. Keep cross-package TypeScript imports
 package-qualified. Keep DOM work out of Python and marimo graph work out of the
 browser. Reject reverse package imports and direct host access outside the
 runtime and notebook adapters.
@@ -58,17 +58,18 @@ runtime and notebook adapters.
 Unqualified Python paths in this table live in
 `packages/marimo-lens/src/marimo_lens/`.
 
-| Change                          | Primary source                                                                                 | Required companions                                                        |
-| ------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Public Python API               | `__init__.py`, `_widget/lens.py`, `_widget/arguments.py`, `_context/lens_context.py`, `_core/` | Package README, API docs, and Python boundary tests                        |
-| Selection lifecycle or History  | `_selection/`, `_record/history.py`, `_protocol/`, `packages/protocol/`, widget selection      | Python and browser contract tests, context projection, built assets        |
-| Runtime context                 | `_notebook/`, `_marimo/`, `_context/`                                                          | Context, control, and runtime tests and the public context reference       |
-| Request record and status       | `_core/record.py`, `_record/`, `_session/runtime.py`, `_checks.py`, `__main__.py`              | Record choice, record, journal, and check tests                            |
-| Agent capture or feedback       | `_widget/capture.py`, `_protocol/`, widget anywidget and transient modules                     | Transport, image, agent, and browser checks, and built assets              |
-| Browser interaction             | `packages/widget/src/` folders                                                                 | Owning package checks, tests, build, and real-browser evidence             |
-| PNG composition                 | `packages/image-capture/`                                                                      | Image-capture tests and real-browser capture                               |
-| Documentation                   | `docs/` and `apps/docs/`                                                                       | Docs build, links, generated text views, desktop and narrow browser checks |
-| Bundling, packaging, or release | Vite, Hatch, workspace manifests, `vite.config.ts`, and `scripts/`                             | Built assets, `vp run package`, archive checks, and contributor docs       |
+| Change                          | Primary source                                                                                 | Required companions                                                                                   |
+| ------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Public Python API               | `__init__.py`, `_widget/lens.py`, `_widget/arguments.py`, `_context/lens_context.py`, `_core/` | Package README, API docs, and Python boundary tests                                                   |
+| Selection lifecycle or History  | `_selection/`, `_record/history.py`, `_protocol/`, `packages/protocol/`, widget selection      | Python and browser contract tests, context projection, built assets                                   |
+| Runtime context                 | `_notebook/`, `_marimo/`, `_context/`                                                          | Context, control, and runtime tests and the public context reference                                  |
+| Request record and status       | `_core/record.py`, `_record/`, `_session/runtime.py`, `_checks.py`, `__main__.py`              | Record choice, record, journal, and check tests                                                       |
+| Agent capture or feedback       | `_widget/capture.py`, `_protocol/`, widget anywidget and transient modules                     | Transport, image, agent, and browser checks, and built assets                                         |
+| Browser interaction             | `packages/widget/src/` folders                                                                 | Owning package checks, tests, build, and real-browser evidence                                        |
+| Logos, favicon, social card     | `packages/brand/src/`                                                                          | Brand tests, docs build, and the images in `packages/brand/dist/images/` on a light and a dark ground |
+| PNG composition                 | `packages/image-capture/`                                                                      | Image-capture tests and real-browser capture                                                          |
+| Documentation                   | `docs/` and `apps/docs/`                                                                       | Docs build, links, generated text views, desktop and narrow browser checks                            |
+| Bundling, packaging, or release | Vite, Hatch, workspace manifests, `vite.config.ts`, and `scripts/`                             | Built assets, `vp run package`, archive checks, and contributor docs                                  |
 
 ## Conventions
 

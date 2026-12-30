@@ -15,6 +15,7 @@ const git = (args: Array<string>) => run("git", args, root);
 // Each package follows the ones it `uses`. Its checks run when a changed path
 // matches its `paths` or a package it uses changes.
 const checks = [
+  { package: "brand", paths: /^packages\/brand\//, uses: [], tasks: ["check", "test"] },
   { package: "protocol", paths: /^packages\/protocol\//, uses: [], tasks: ["check", "test"] },
   {
     package: "image-capture",
@@ -25,14 +26,14 @@ const checks = [
   {
     package: "widget",
     paths: /^packages\/widget\//,
-    uses: ["protocol", "image-capture"],
+    uses: ["brand", "protocol", "image-capture"],
     tasks: ["check", "test"],
   },
   { package: "e2e", paths: /^apps\/e2e\//, uses: ["image-capture"], tasks: ["typecheck"] },
   {
     package: "docs",
     paths: /^(apps\/docs|docs|development_docs)\//,
-    uses: [],
+    uses: ["brand"],
     tasks: ["typecheck"],
   },
   { package: "scripts", paths: /^scripts\//, uses: [], tasks: ["typecheck", "test"] },

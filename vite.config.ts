@@ -211,6 +211,7 @@ export default defineConfig({
       build: {
         command: [],
         dependsOn: [
+          "@marimo-lens/brand#build",
           "@marimo-lens/protocol#build",
           "@marimo-lens/image-capture#build",
           "@marimo-lens/widget#build",

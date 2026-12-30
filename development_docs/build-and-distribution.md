@@ -36,6 +36,7 @@ is the `marimo-lens` Python distribution.
 | `@marimo-lens/protocol`      | Builds shared schema and bounded-text declarations.                        |
 | `@marimo-lens/image-capture` | Builds the DOM raster and PNG composition library.                         |
 | `@marimo-lens/widget`        | Builds the AnyWidget browser application.                                  |
+| `@marimo-lens/brand`         | Draws the logos and the social card as SVG and PNG.                        |
 | `@marimo-lens/python`        | Runs esbuild against the widget entry and writes Python package resources. |
 | `@marimo-lens/docs`          | Builds the VitePress site and interactive examples.                        |
 
@@ -68,6 +69,33 @@ in adjacent `.styles.ts` modules. Shared tokens and primitives live in
 `packages/widget/src/styles/`. `packages/widget/src/widget.css` owns the shadow
 host reset and dock panel geometry driven by imperative layout state. Python tests
 that construct `Lens` need the generated files present locally.
+
+## Logos and social card
+
+`packages/brand/src/` draws each logo as a React component that takes a `theme`
+of `"light"` or `"dark"` and any SVG prop.
+
+```tsx
+import { HorizontalLockup, Mark } from "@marimo-lens/brand";
+
+<HorizontalLockup theme="dark" height={32} />;
+<Mark width={26} aria-hidden />;
+```
+
+The build writes every logo as SVG and PNG to `packages/brand/dist/images/`,
+with `SocialCard` as `marimo-lens-og.png`. Import a file as
+`@marimo-lens/brand/images/marimo-lens-mark-light.svg`. The docs publish the
+folder under `/brand/`. Released READMEs link
+`marimo-lens-lockup-horizontal-light.svg` and its dark twin there, so keep both
+names.
+
+Change the card's words in `src/images.tsx`. `src/social-card.tsx` draws the
+histogram and its selection, and copies the dock's geometry and icons from
+`packages/widget/src/dock/`, so update the card when the dock changes.
+[Satori](https://github.com/vercel/satori) lays it out in Rubik and PT Sans, and
+[resvg](https://github.com/thx/resvg-js) draws the PNGs. Letters in
+the logos are Rubik Medium outlines in `src/outlines.ts`, so an SVG needs no
+font.
 
 ## Python build
 
@@ -172,6 +200,8 @@ generated browser source handles a Lens message.
 | ---------------------------------------------- | --------------------------- | ---------------------------------------- |
 | `packages/protocol/dist/`                      | Protocol package build      | Ignored                                  |
 | `packages/image-capture/dist/`                 | Image-capture package build | Ignored                                  |
+| `packages/brand/dist/`                         | Brand package build         | Ignored                                  |
+| `apps/docs/public/brand/marimo-lens-*`         | Documentation build         | Ignored                                  |
 | `packages/widget/dist/`                        | Widget package build        | Ignored                                  |
 | `packages/marimo-lens/src/marimo_lens/static/` | Python browser build        | Ignored                                  |
 | `apps/docs/.vitepress/dist/`                   | Documentation build         | Ignored by the root `.gitignore`         |
@@ -187,6 +217,7 @@ their owning command.
 | Build all workspace packages and docs             | `vp run build`                     |
 | Build the Python browser resources                | `vp run @marimo-lens/python#build` |
 | Watch the Python browser resources                | `vp run @marimo-lens/python#dev`   |
+| Draw the logos and the social card                | `vp run @marimo-lens/brand#build`  |
 | Build public documentation with browser resources | `vp run docs:build`                |
 | Build and validate Python archives                | `vp run package`                   |
 

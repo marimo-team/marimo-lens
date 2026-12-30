@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@anywidget/react": "catalog:",
+    "@marimo-lens/brand": "workspace:*",
     "@marimo-lens/image-capture": "workspace:*",
     "@marimo-lens/protocol": "workspace:*",
     "@stylexjs/stylex": "catalog:",

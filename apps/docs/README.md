@@ -79,7 +79,8 @@ page-level `marimo-config` block from generated text.
 - `.vitepress/config.mts` owns VitePress navigation, search, metadata, base
   path, build plugins, public directory, and edit links.
 - `.vitepress/theme/` owns VitePress and marimo island presentation.
-- `public/` owns copied brand, video, and other public assets.
+- `public/` owns video and other public assets. The build copies the logos into
+  `public/brand/` from `@marimo-lens/brand`.
 - `../../docs/` owns authored public pages.
 - `.vitepress/dist/` contains generated HTML, assets, Markdown views,
   `llms.txt`, and `llms-full.txt`.

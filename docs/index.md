@@ -7,8 +7,8 @@ hero:
   text: 'Let your agent see <span class="lens-hero-focus">what you see<span class="lens-hero-selection-box" aria-hidden="true"></span></span>.'
   tagline: Point to a notebook result and say what should change. Lens connects that selection to the cells and notebook context behind the result.
   image:
-    light: /brand/marimo-lens-lockup-stacked-light.svg
-    dark: /brand/marimo-lens-lockup-stacked-dark.svg
+    light: /brand/marimo-lens-lockup-vertical-light.svg
+    dark: /brand/marimo-lens-lockup-vertical-dark.svg
     alt: marimo-lens
   actions:
     - theme: brand

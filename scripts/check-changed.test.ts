@@ -107,6 +107,13 @@ it.layer(NodeServices.layer)("changed package checks", (it) => {
         "@marimo-lens/widget#test",
         "@marimo-lens/e2e#typecheck",
       ]);
+      expect(yield* selectedTasks("packages/brand/src/index.ts")).toEqual([
+        "@marimo-lens/brand#check",
+        "@marimo-lens/brand#test",
+        "@marimo-lens/widget#check",
+        "@marimo-lens/widget#test",
+        "@marimo-lens/docs#typecheck",
+      ]);
       expect(yield* selectedTasks("packages/widget/src/app/note-commit.ts")).toEqual([
         "@marimo-lens/widget#check",
         "@marimo-lens/widget#test",
