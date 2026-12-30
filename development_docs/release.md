@@ -47,7 +47,34 @@ gh run rerun RUN_ID --failed
    version. If a breaking change ships as a patch, later previews sort below the
    earlier ones, and the preview release keeps linking to an old build.
 
-## Rolling previews
+## Previews
+
+The [preview release](https://github.com/marimo-team/marimo-lens/releases/tag/preview)
+serves wheels built from `main` and from open pull requests. Use a wheel URL in
+notebook script metadata or run `uv add "marimo-lens @ WHEEL_URL"`.
+
+### Pull requests
+
+CI builds a preview of each pull request opened from a branch in this
+repository. After `required` passes, the `pr-preview` job uploads it and writes
+the install command into one comment on the pull request. Each push replaces
+the build and updates the comment. Closing the pull request deletes the build.
+After a merge into `main`, the build of the merge commit takes over the comment.
+Pull requests from forks run the same checks and publish nothing.
+
+The version is `X.Y.ZaP.devR` for pull request `P` and CI run number `R`, so
+`0.3.0a125.dev710` sorts below `0.3.0`. The wheel contains the head merged into
+its base branch, which is the code CI tests. In a stack, it therefore includes
+the layers under the pull request.
+
+The `Close pull request preview` workflow runs from `main` and checks out
+`main`. If it fails, rerun it, or delete the build by hand:
+
+```sh
+GH_REPO=marimo-team/marimo-lens node scripts/preview.ts expire PULL_REQUEST
+```
+
+### Main
 
 CI builds a preview on each push to `main`. Its version is `X.Y.(Z+1).devN`
 for the highest final `vX.Y.Z` tag reachable from the commit's parent. `N` is
@@ -57,12 +84,10 @@ next minor version, or the next major version from 1.0 on.
 
 After `required` passes, the `attest-preview` job signs the wheel, source
 distribution, and checksum manifest that the `package` job built. The `preview`
-job then runs `scripts/preview.ts`, which uploads the versioned assets to the
-[rolling preview release](https://github.com/marimo-team/marimo-lens/releases/tag/preview)
-and posts the install command on the merged PR. That job can write to the
-repository, so the script imports only Node built-ins and the job installs no
-packages. The release notes link to the newest available build. Use that wheel
-URL in notebook script metadata or run `uv add "marimo-lens @ WHEEL_URL"`.
+job then runs `scripts/preview.ts`, which uploads the versioned assets and
+writes the install command into the comment on the merged pull request. That job
+can write to the repository, so the script imports only Node built-ins and the
+job installs no packages. The release notes link to the newest available build.
 
 Verify a downloaded wheel with the [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify).
 The certificate's source digest identifies the packaged commit.
@@ -72,6 +97,6 @@ gh attestation verify WHEEL_FILE -R marimo-team/marimo-lens \
   --signer-workflow marimo-team/marimo-lens/.github/workflows/ci.yml
 ```
 
-The prerelease keeps the newest 30 builds. A retry verifies existing bytes,
+The release keeps the newest 30 builds from `main`. A retry verifies existing bytes,
 replaces empty starter assets, and finishes the announcement before pruning.
 The checksum manifest uploads last and marks a completed publication.
