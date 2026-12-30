@@ -10,15 +10,16 @@ from typing import Any
 import anywidget
 import pytest
 import traitlets
-from marimo_lens._marimo.snapshot import collect_runtime_snapshot
-from marimo_lens._notebook.controls import (
+from marimo_lens._adapters.marimo_kernel.snapshot import collect_runtime_snapshot
+from marimo_lens._core.context.text import standalone_text
+from marimo_lens._core.notebook.controls import (
     RuntimeControl,
     safe_value,
     serialize_controls,
 )
 
 from tests.support.controls import control_context, controls_context, install_context
-from tests.support.factories import build_context, selection
+from tests.support.factories import selection
 
 
 class _TrackingWidget(anywidget.AnyWidget):
@@ -138,10 +139,10 @@ def _file_upload() -> _Case:
         _file_upload,
     ],
 )
-def test_sensitive_controls_never_reach_context(
+def test_sensitive_controls_never_reach_the_standalone_text(
     monkeypatch: pytest.MonkeyPatch, make: Callable[[], _Case]
 ) -> None:
-    import marimo_lens._marimo.controls as control_state_module
+    import marimo_lens._adapters.marimo_kernel.controls as control_state_module
 
     case = make()
     if case.custom:
@@ -149,14 +150,12 @@ def test_sensitive_controls_never_reach_context(
     install_context(monkeypatch, controls_context(case.controls))
     reads = case.reads()
 
-    runtime = collect_runtime_snapshot(("cell-control", "cell-view"))
-    references, text = build_context(
-        runtime, [selection()], revision=1, current_selection_id="selection-1"
-    )
+    runtime = collect_runtime_snapshot(("cell-control", "cell-view"), document=None)
+    text = standalone_text(runtime, [selection()], "selection-1")
 
     assert case.reads() == reads
     for secret in case.secrets:
-        assert secret not in str(references) + text
+        assert secret not in text
     assert text.count("[redacted]") == len(case.controls)
 
 
@@ -214,10 +213,8 @@ def test_native_controls_show_their_current_frontend_value(
 ) -> None:
     install_context(monkeypatch, control_context("control", make()))
 
-    runtime = collect_runtime_snapshot(("cell-control", "cell-view"))
-    _references, text = build_context(
-        runtime, [selection()], revision=1, current_selection_id="selection-1"
-    )
+    runtime = collect_runtime_snapshot(("cell-control", "cell-view"), document=None)
+    text = standalone_text(runtime, [selection()], "selection-1")
 
     assert shown in text
     assert "[redacted]" not in text

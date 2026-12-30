@@ -1,262 +1,132 @@
 # Testing
 
-Test Lens through the boundary a consumer depends on. State transitions belong
-in state tests, wire shapes in both protocol suites, browser behavior in widget
-tests, pixels and layout in a real browser, and distribution contents in package
-verification.
+Reproduce the behavior at the nearest consumer boundary. For a
+selection, check the gesture in a browser, the command and trait in
+transport tests, and the resulting request through the public Python
+API. Use independent expected values so a broken serializer and its
+consumer cannot silently agree.
 
-## Evidence layers
+## Focused checks
 
-| Layer               | Proves                                                                                                | Primary command or suite                                                              |
-| ------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Protocol            | Python and TypeScript accept the same bounded messages and reject malformed data.                     | Protocol package tests and `test_protocol.py`                                         |
-| Selection state     | Revisions, atomic transitions, resolve and reopen, admission limits, and failure behavior.            | `test_selection_state.py`                                                             |
-| Selection images    | PNG validation, metadata agreement, decoded bounds, and the per-Lens image budget.                    | `test_images.py`                                                                      |
-| Request record      | Record lines, chat requests, journal writes and moves, recorded images, and in-memory records.        | `test_record.py`, `test_chat_requests.py`, `test_journal.py`, `test_record_images.py` |
-| History             | Change status, cross-kernel cell matching, History rows, refresh, reopen, and labels across restarts. | `test_record_status.py`, `test_history.py`                                            |
-| Record choice       | `Record` forms and validation, a Lens with no record, `images` and `history` off, storage, labels.    | `test_record_choice.py`                                                               |
-| Context             | Runtime projection, provenance, controls, references, text, and context types.                        | Context, runtime, control, and provenance Python tests                                |
-| Image capture       | DOM raster geometry, composition, PNG bounds, owner realms, iframe behavior, and patch obligations.   | Image-capture package tests                                                           |
-| Widget              | Gestures, reducers, commands, target resolution, attention, focus, and view ownership.                | Widget package tests                                                                  |
-| Public Python       | `Lens`, `MountedLens`, errors, argument validation, close, and agent connection.                      | Widget and agent Python tests                                                         |
-| Bundle integration  | Generated browser resources load through AnyWidget and agent-created output.                          | `test_bundle_integration.py`                                                          |
-| Documentation       | Interactive cells compile, routes and assets build, and base paths remain valid.                      | `vp run docs:build` and the CI docs job                                               |
-| Distribution        | Wheel, source distribution, rebuilt wheel, metadata, resources, entry point, and installed API.       | `vp run package`                                                                      |
-| Preview publication | Preview versions, readiness, provenance, retries, newest links, and retention.                        | `vp run @marimo-lens/scripts#test`                                                    |
-| Real browser        | Notebook gestures, image capture, feedback, History, theme, and narrow layouts in Chromium.           | `vp run test:e2e` and browser inspection                                              |
-
-One passing layer does not substitute for another. jsdom can prove a DOM
-algorithm while still missing a browser raster or layout failure.
-
-## Focused TypeScript checks
-
-Run check, test, and build commands in the package that owns the change:
-
-```sh
-vp run @marimo-lens/protocol#check
-vp run @marimo-lens/protocol#test
-vp run @marimo-lens/protocol#build
-
-vp run @marimo-lens/image-capture#check
-vp run @marimo-lens/image-capture#test
-vp run @marimo-lens/image-capture#build
-
-vp run @marimo-lens/widget#check
-vp run @marimo-lens/widget#test
-vp run @marimo-lens/widget#build
-```
-
-Protocol changes usually require all three packages because image capture and
-the widget consume its source contracts.
-
-## Unused code and dependencies
-
-Run [Knip](https://knip.dev/), the JavaScript and TypeScript unused-code checker,
-across the workspace:
-
-```sh
-pnpm knip
-```
-
-The check reports unused files, exports, types, dependencies, and catalog entries,
-plus unlisted dependencies and unresolved imports. Findings and stale configuration
-hints fail the command. `vp run lint` runs it as part of the local and CI gates.
-Manifest-declared package entry exports remain API contracts. Knip checks internal
-module exports for consumers across the workspace.
-
-`knip.jsonc` records dependencies consumed through the Python bundle task and
-generated VitePress pages. Knip discovers package exports, tests, build scripts,
-and the lint plugin from manifests and tool configuration. Keep exceptions beside
-the workspace that needs them and document the consuming boundary.
-
-## Focused Python checks
-
-Build the bundled browser resources before Python tests:
+Build the browser resources before Python tests.
 
 ```sh
 vp run @marimo-lens/python#build
-uv run pytest -q
-```
-
-Use a direct test path while iterating:
-
-```sh
 uv run pytest -q packages/marimo-lens/tests/test_selection_state.py
-uv run pytest -q packages/marimo-lens/tests/test_context_builder.py
-uv run pytest -q packages/marimo-lens/tests/test_agent.py
-uv run pytest -q packages/marimo-lens/tests/test_bundle_integration.py
 ```
 
-Python formatting and type checks are:
+Use the [change routing table](../AGENTS.md#change-routing) to find
+companion tests. Run the owning package's `check`, `test` and `build`
+tasks. A protocol change also reaches image capture and the widget.
 
 ```sh
-uv run ruff format --check
-uv run ruff check
-uv run ty check
-uv run pyrefly check --min-severity warn
-uv run basedpyright
+vp run @marimo-lens/protocol#check
+vp run @marimo-lens/image-capture#test
+vp run @marimo-lens/widget#build
 ```
 
-Basedpyright checks the Python package, tests, and examples in standard
-mode against Python 3.11. Warnings fail the check.
+`pnpm exec vp run check:changed --base HEAD` selects checks for changes
+in the working tree, including untracked files. Omit `--base` for the
+merge base with `origin/main`. Run `node scripts/check-changed.ts --base HEAD --json`
+to inspect paths, task outcomes and output.
 
-## Contract-to-test map
+`vp run lint` includes [Knip](https://knip.dev/) for unused files,
+dependencies, exports and unresolved imports. Scope exceptions in
+`knip.jsonc` to their workspace. For scripts and the browser fixture's
+host client, `vp run @marimo-lens/scripts#effect:check` runs the
+[Effect language service](https://github.com/Effect-TS/tsgo).
+Check Python with Ruff, ty, Pyrefly and Basedpyright through the
+workspace lint and type tasks.
 
-| Change                                                   | Required evidence                                                                         |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Target, anchor, selection, History entry, or event field | TypeScript protocol test, Python protocol test, owning state or widget test               |
-| Revision or state mutation                               | Selection-state test and browser mutation test                                            |
-| Image metadata or byte rule                              | Protocol tests, Python image test, image-capture test                                     |
-| Selection capture lifecycle                              | Widget capture/action test, Python selection-state test, real browser capture             |
-| Cell-output capture                                      | Python output-slot test, browser transport test, bundle integration, real browser capture |
-| marimo graph or control access                           | Runtime, control, provenance, and context tests across missing and failing host values    |
-| DOM target resolution                                    | Target and document-interaction tests plus real browser host scenario                     |
-| Iframe, shadow-root, or owner-realm behavior             | Patch and image tests plus real browser scenario                                          |
-| Activity, reveal, or resolution receipt                  | Python public API test, protocol test, target-attention test, browser sequencing check    |
-| Agent discovery or mount                                 | Agent test, bundle integration, package verification                                      |
-| Browser bundle or Hatch config                           | Bundle integration and `vp run package`                                                   |
-| Agent Plugin resource                                    | Skill tests, package verification, and rebuilt wheel                                      |
-| Public documentation example                             | Docs build and rendered browser verification                                              |
+## Python boundaries
 
-## Test design
+Under [the Python tests](../packages/marimo-lens/tests/), choose the
+fixture by the distinction the test needs to observe.
 
-- Assert supported behavior through the nearest public API, transport envelope,
-  synchronized trait, image bytes, browser state, file artifact, or installed
-  distribution.
-- Keep one test focused on one contract.
-- Use concrete expected values instead of mirroring a production constant as
-  the sole assertion.
-- Test a helper directly when it owns nontrivial behavior or forms a package
-  contract.
-- Treat fixture shape as setup unless the shape is the behavior under test.
-- Keep test comments for host quirks, artificial timing, lifecycle ordering,
-  security boundaries, and compatibility constraints.
-- Verify spacing, color, alignment, scrolling, responsive layout, and pixels in
-  a browser.
+| Boundary                             | Fixture and evidence                                                                                                                                                  |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Executed graph versus current source | `FakeNotebook.set()` edits and runs a cell. `type()` edits it alone. Check changed names, stale inputs, missing cells and failing descriptors.                        |
+| Public API and transport             | `BrowserLens` in `support/browser.py` sends widget messages and exposes synchronized traits. Check both the public request and the browser result.                    |
+| Host stream ordering                 | `test_follower.py` replays [protocol examples](../tests/host-protocol/README.md) on a loopback server. Include interrupted snapshots, resume and reset.               |
+| Live editor                          | `test_host.py` and `test_display.py` use `support/host.py` with an isolated `XDG_STATE_HOME`. Discovery needs a host record naming the process the kernel can follow. |
+| Adapters                             | Run the [shared contracts](ports.md) on every implementation. `test_core_without_marimo.py` blocks host imports in a fresh interpreter.                               |
+| Agent instructions                   | `test_skill.py` runs the examples. `test_agent.py` covers installed help. `test_rule.py` checks each quotation against the rule.                                      |
 
-## JavaScript runtime boundary
+## What Lens hands an agent
 
-The widget and image-capture suites use
-[jsdom](https://github.com/jsdom/jsdom). The test setup supplies browser
-objects and deterministic geometry needed to exercise reducers, message clients,
-and DOM algorithms.
-
-jsdom does not provide browser layout, native canvas pixels, real scrolling,
-cross-document process boundaries, font loading, pointer hit testing, or actual
-network and cross-origin behavior. Keep faithful unit seams, then validate the
-observable result in a browser.
+`test_evaluation.py` replays [scenarios](../packages/marimo-lens/tests/support/scenarios.py)
+on a headless Lens with expected producers, earlier requests and reversal
+decisions. Use [stored cuts](context-and-evidence.md#brief) to compare
+rendering policies against identical evidence.
 
 ## Real-browser evidence
 
-Run the [Playwright](https://playwright.dev/) end-to-end suite against a live
-marimo notebook after changing interaction, capture, attention, styles, or host
-integration:
+Widget and image tests use [jsdom](https://github.com/jsdom/jsdom)
+with controlled geometry. Use [Playwright](https://playwright.dev/) for
+layout, scrolling, hit testing, focus, cross-origin behavior and pixels.
 
 ```sh
 vp run test:e2e
 ```
 
-`apps/e2e/` owns the test runner and fixture notebook. The runner starts local
-marimo run and edit servers. Editor tests copy the fixture into their artifact
-directory so each test owns a separate kernel. A light desktop project runs every notebook
-spec, and a dark narrow project reruns `lens.spec.ts` except the tests tagged
-`@single-project`, which depend on neither layout nor theme. An editor project verifies selection, notes,
-producing cells, and PNG capture through `marimo edit`. The editor uses
-`apps/e2e/.marimo.toml` to disable code completion and language servers.
-The console guard records marimo's disabled-Copilot initialization timeout
-in a diagnostic attachment. All other console errors and all uncaught page errors
-fail the test.
-It retains traces and screenshots for failures in
-`apps/e2e/test-results/` and an HTML report in `apps/e2e/playwright-report/`.
-Run `pnpm --filter @marimo-lens/e2e test:e2e:ui` for interactive debugging.
+[The configuration](../apps/e2e/playwright.config.ts) starts local
+servers on ports 4817 through 4819. Set `MARIMO_LENS_E2E_PORT` to the
+first of three free consecutive ports for another checkout.
 
-`robustness.spec.ts` runs in both notebook and editor mode. It covers rejected
-agent revisions, atomic invalid resolutions, failed and interrupted PNG capture,
-output replacement, cancelled gestures, duplicate views, remounts, and selection
-capacity. `sessions.spec.ts` checks isolation between independent run-mode kernels. Capture tests hold the browser encoder to
-control races, then release it and verify kernel selections and image bytes.
+| Chromium project              | Coverage                                                                                  |
+| ----------------------------- | ----------------------------------------------------------------------------------------- |
+| `light`, `narrow-dark`        | Editor with code hidden at desktop width and selected interactions at 390 px in dark mode |
+| `editor`                      | Visible code, mounting, settings and failure recovery                                     |
+| `app-view`, `app-view-narrow` | `marimo run` navigation, embedded notebooks and dock placement                            |
+| `page`                        | Host pages with declared outputs, scoped views, selection images and DOM receipts         |
 
-`performance.spec.ts` runs in desktop Chromium. It compares 90 streaming updates
-on zero-row and 1,000-row notebooks with the same twelve annotations in the same
-browser session. Each size is measured with annotations visible, while picking
-a target, and while the annotated output is unavailable. A Lens-hidden run
-supplies the frame-cadence baseline. A second test creates, previews, and
-deletes sixteen annotations, checking PNG URL release and browser resources after
-garbage collection.
+### Host fixture
 
-| Measurement                                                    | Regression budget                                                          |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Script-time growth from zero to 1,000 rows                     | Under 750 ms over 90 updates relative to the matching small-notebook state |
-| 95th-percentile frame gap                                      | Under 50 ms or twice the baseline, whichever is greater                    |
-| Largest frame gap                                              | Under 250 ms or twice the baseline, whichever is greater                   |
-| Combined browser response for arming, selection, and note save | Under 2.5 s                                                                |
-| Kernel context and standalone text                             | Under 250 ms                                                               |
-| Retained heap growth after warmup                              | Under 8 MiB                                                                |
-| Retained DOM nodes and event listeners                         | Fewer than 500 additional nodes and 100 listeners                          |
-| Preview PNG URLs after deletion                                | Zero                                                                       |
-| Average duration of the final four churn cycles                | Under 1.75 times the warmup average plus 250 ms                            |
+Each editor test copies the notebook to isolate its kernel. Keep host
+protocol access in `apps/e2e/host/`. The fixture discovers the editor by
+origin, matches the file in the catalog and waits for the notebook
+stream's `ready`. Check advertised operations before mutating.
 
-Annotation latency uses browser event timestamps: selection-mode click to armed
-controls, pointer release to the focused note field, and Done click to the saved
-note dialog closing. Their sum excludes driver round trips, mouse interpolation,
-and assertion polling. All three ready states must be observed.
+Edit with visible source and the replica's current cell etag. On stale
+input, inspect `HostRejection.problem`, wait for the replacement cell
+and submit the revised edit with a new idempotency key.
+`kernel.execute()` returns scratch stdout. `kernel.inspect()` renders an
+evaluation cut so inspection leaves work status unchanged.
+`kernel.restart()` follows the replacement runtime. Release every
+attachment at teardown.
 
-These budgets detect regressions in the fixture workloads. Timings depend on the
-browser, hardware, and runner load. Performance measurements are attached as JSON
-to the HTML report and the machine-readable `test-results/results.json` report.
+Run `vp run @marimo-lens/e2e#test` for host client tests. They use
+Effect's `TestClock` for reconnects and timeouts. The
+[compatibility workflow](../.github/workflows/marimo.yml) checks host
+examples and interactions against multiple marimo versions.
 
-Run the focused suites with:
+### Diagnose a failure
 
-```sh
-vp run @marimo-lens/e2e#test:e2e robustness.spec.ts performance.spec.ts --project=light
-vp run @marimo-lens/e2e#test:e2e robustness.spec.ts --project=editor
-```
+Inspect traces and screenshots in `apps/e2e/test-results/` and the
+report in `apps/e2e/playwright-report/`. The console guard treats
+marimo's disabled-Copilot startup timeout as a diagnostic. Other console
+and page errors fail the test. Use `vp run @marimo-lens/e2e#test:e2e:ui`
+for an interactive run.
 
-Inspect documentation and browser behavior beyond those scenarios separately.
+`robustness.spec.ts` covers rejection, interrupted capture, remounts,
+cancellation and capacity. `sessions.spec.ts` checks kernel isolation.
+For capture races, hold the encoder and verify the resulting image
+bytes and request in Python. Check keyboard navigation, reduced motion
+and overflow at desktop and narrow widths.
 
-Use at least these scenarios for the affected surface:
-
-1. Default notebook output target.
-2. Point selection and dragged rectangle.
-3. Note edit, current-selection change, delete, resolve, and reopen.
-4. Selection image preview and image replacement after anchor movement.
-5. Activity followed by reveal and final resolution receipt.
-6. Target temporarily removed and restored.
-7. Large or scrolled output capture.
-8. Same-origin iframe content when iframe behavior changed.
-9. Open shadow-root content when host traversal changed.
-10. Multiple Lens views in one document and independent views in separate
-    documents when ownership changed.
-11. Desktop and narrow viewport.
-12. Keyboard access, focus restoration, announcements, and reduced motion.
-
-Inspect the browser console and page overflow. Capture screenshots when the
-change affects visible presentation or documentation.
+`performance.spec.ts` compares updates in empty and 1,000-row notebooks
+against a hidden-Lens frame baseline. Inspect the attached JSON for
+frame gaps, script time, interaction latency, retained heap, DOM nodes,
+listeners and image URLs. Compare runs on the same hardware.
 
 ## Repository gate
 
-`vp run ready` checks the lockfile, formatting, lint, types, tests, builds,
-documentation, [archives](build-and-distribution.md#vp-run-package) and
-whitespace. The browser task installs Chromium's headless shell. On Linux,
-install the system libraries Chromium needs once with
+`vp run ready` checks the lockfile, formatting, lint, types, tests,
+builds, [documentation](documentation.md), [archives](build-and-distribution.md)
+and whitespace. The browser task installs Chromium's headless shell. On
+Linux, install the system libraries Chromium needs once with
 `pnpm --filter @marimo-lens/e2e exec playwright install-deps chromium`.
-
-```sh
-vp run ready
-```
-
-[Vite+](https://viteplus.dev/guide/run) replays the output of a task whose
-inputs are unchanged. `pnpm exec vp run check:changed` selects package checks
-from the Git diff against the merge base with `origin/main`.
-
-## Continuous integration
-
-[The workflow](../.github/workflows/ci.yml) selects jobs by
-[path](../.github/filters.yml) and runs the same tasks. It shares one build of
-the browser resources across the Python, browser and docs jobs, tests Python
-3.11 through 3.15 on Linux and 3.11 and 3.15 on Windows, and runs the browser
-tests in three shards on Linux and Windows.
-
-The `required` job requires success from every selected job. A skipped job
-passes when its paths did not change. On `main`, it also gates the Pages
-deployment and the [previews](release.md#previews).
+[Continuous integration](../.github/workflows/ci.yml) selects jobs by
+[path](../.github/filters.yml), shares built assets across jobs and runs
+browser shards on Linux and Windows. On the main branch, the required
+job gates Pages deployment and [previews](release.md#previews).

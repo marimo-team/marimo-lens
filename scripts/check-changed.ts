@@ -29,7 +29,12 @@ const checks = [
     uses: ["brand", "protocol", "image-capture"],
     tasks: ["check", "test"],
   },
-  { package: "e2e", paths: /^apps\/e2e\//, uses: ["image-capture"], tasks: ["typecheck"] },
+  {
+    package: "e2e",
+    paths: /^(apps\/e2e|tests\/host-protocol)\//,
+    uses: ["protocol", "image-capture"],
+    tasks: ["typecheck", "test"],
+  },
   {
     package: "docs",
     paths: /^(apps\/docs|docs|development_docs)\//,
@@ -38,8 +43,17 @@ const checks = [
   },
   { package: "scripts", paths: /^scripts\//, uses: [], tasks: ["typecheck", "test"] },
 ];
-// Python tests read the protocol fixtures and run the documented examples.
-const python = /^(packages\/(marimo-lens|protocol)|docs|examples|skills)\//;
+// Python tests read the protocol's schemas and fixtures, the target cases they
+// share with the widget, and every page that can quote the rule.
+const python =
+  /^(packages\/(marimo-lens|protocol)|development_docs|docs|examples|skills|tests\/host-protocol)\//;
+const pythonFiles = new Set([
+  ".python-version",
+  "README.md",
+  "packages/widget/src/notebook/document-identity.cases.json",
+  "pyproject.toml",
+  "uv.lock",
+]);
 const shared = new Set([
   "package.json",
   "pnpm-lock.yaml",
@@ -99,12 +113,7 @@ const command = Command.make(
     if (workspaceChanged || files.includes("packages/marimo-lens/build.ts")) {
       tasks.push({ package: "marimo-lens-workspace", task: "typecheck", target: "typecheck" });
     }
-    if (
-      files.some(
-        (file) =>
-          python.test(file) || ["uv.lock", "pyproject.toml", ".python-version"].includes(file),
-      )
-    ) {
+    if (files.some((file) => python.test(file) || pythonFiles.has(file))) {
       tasks.push(
         { package: "@marimo-lens/python", task: "check", target: "ruff:check" },
         { package: "@marimo-lens/python", task: "test", target: "pytest" },

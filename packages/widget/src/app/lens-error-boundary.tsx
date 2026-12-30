@@ -1,9 +1,11 @@
-import * as stylex from "@stylexjs/stylex";
-import { Component, type ContextType, type ErrorInfo, type ReactNode } from "react";
+import type { ContextType, ErrorInfo, ReactNode } from "react";
 
+import { props as styleProps } from "@stylexjs/stylex";
+import { Component } from "react";
+
+import { rootStyles } from "@/styles/root";
 import { LensThemeContext } from "@/ui/theme";
 
-import { rootStyles } from "../styles/root";
 import { darkTheme, lightTheme } from "../styles/tokens.stylex";
 
 type LensErrorBoundaryProps = {
@@ -31,7 +33,7 @@ export class LensErrorBoundary extends Component<LensErrorBoundaryProps, LensErr
     if (this.state.error) {
       return (
         <div
-          {...stylex.props(
+          {...styleProps(
             rootStyles.base,
             rootStyles.error,
             this.context === "dark" ? darkTheme : lightTheme,

@@ -1,0 +1,280 @@
+[
+  {
+    "name": "a cell in the page load that made it",
+    "document": {
+      "documentPath": "/sales"
+    },
+    "target": {
+      "kind": "notebook",
+      "documentId": "here",
+      "documentPath": "/sales"
+    },
+    "shown": true
+  },
+  {
+    "name": "a cell after its app changed the path",
+    "document": {
+      "documentPath": "/costs"
+    },
+    "target": {
+      "kind": "notebook",
+      "documentId": "here",
+      "documentPath": "/sales"
+    },
+    "shown": true
+  },
+  {
+    "name": "a cell of a source after its app changed the path",
+    "document": {
+      "documentPath": "/costs",
+      "sourceKey": "sales.py"
+    },
+    "target": {
+      "kind": "notebook",
+      "documentId": "here",
+      "documentPath": "/sales",
+      "sourceKey": "sales.py"
+    },
+    "shown": true
+  },
+  {
+    "name": "a cell of a source after its page reloaded",
+    "document": {
+      "documentPath": "/sales",
+      "sourceKey": "sales.py"
+    },
+    "target": {
+      "kind": "notebook",
+      "documentId": "another",
+      "documentPath": "/sales",
+      "sourceKey": "sales.py"
+    },
+    "shown": true
+  },
+  {
+    "name": "a cell of a source on another page",
+    "document": {
+      "documentPath": "/costs",
+      "sourceKey": "sales.py"
+    },
+    "target": {
+      "kind": "notebook",
+      "documentId": "another",
+      "documentPath": "/sales",
+      "sourceKey": "sales.py"
+    },
+    "shown": false
+  },
+  {
+    "name": "a cell of marimo's editor on another page",
+    "document": {
+      "documentPath": "/costs"
+    },
+    "target": {
+      "kind": "notebook",
+      "documentId": "another",
+      "documentPath": "/sales"
+    },
+    "shown": true
+  },
+  {
+    "name": "code of marimo's editor on another page",
+    "document": {
+      "documentPath": "/costs"
+    },
+    "target": {
+      "kind": "code",
+      "documentId": "another",
+      "documentPath": "/sales"
+    },
+    "shown": true
+  },
+  {
+    "name": "an element in the page load that made it",
+    "document": {
+      "documentPath": "/sales"
+    },
+    "target": {
+      "kind": "dom",
+      "documentId": "here",
+      "documentPath": "/sales"
+    },
+    "shown": true
+  },
+  {
+    "name": "an element after its app changed the path",
+    "document": {
+      "documentPath": "/costs"
+    },
+    "target": {
+      "kind": "dom",
+      "documentId": "here",
+      "documentPath": "/sales"
+    },
+    "shown": false
+  },
+  {
+    "name": "an element after its page reloaded",
+    "document": {
+      "documentPath": "/sales"
+    },
+    "target": {
+      "kind": "dom",
+      "documentId": "another",
+      "documentPath": "/sales"
+    },
+    "shown": true
+  },
+  {
+    "name": "an element on another page",
+    "document": {
+      "documentPath": "/costs"
+    },
+    "target": {
+      "kind": "dom",
+      "documentId": "another",
+      "documentPath": "/sales"
+    },
+    "shown": false
+  },
+  {
+    "name": "an element of a view on another page of that view",
+    "document": {
+      "documentPath": "/costs",
+      "viewKey": "report",
+      "sourceKey": "sales.py"
+    },
+    "target": {
+      "kind": "dom",
+      "documentId": "another",
+      "documentPath": "/sales",
+      "viewKey": "report",
+      "sourceKey": "sales.py"
+    },
+    "shown": true
+  },
+  {
+    "name": "a cell of a view on another page of that view",
+    "document": {
+      "documentPath": "/costs",
+      "viewKey": "report",
+      "sourceKey": "sales.py"
+    },
+    "target": {
+      "kind": "notebook",
+      "documentId": "another",
+      "documentPath": "/sales",
+      "viewKey": "report",
+      "sourceKey": "sales.py"
+    },
+    "shown": true
+  },
+  {
+    "name": "a cell of another view",
+    "document": {
+      "documentPath": "/sales",
+      "viewKey": "summary",
+      "sourceKey": "sales.py"
+    },
+    "target": {
+      "kind": "notebook",
+      "documentId": "another",
+      "documentPath": "/sales",
+      "viewKey": "report",
+      "sourceKey": "sales.py"
+    },
+    "shown": false
+  },
+  {
+    "name": "a cell of another source",
+    "document": {
+      "documentPath": "/sales",
+      "viewKey": "report",
+      "sourceKey": "costs.py"
+    },
+    "target": {
+      "kind": "notebook",
+      "documentId": "another",
+      "documentPath": "/sales",
+      "viewKey": "report",
+      "sourceKey": "sales.py"
+    },
+    "shown": false
+  },
+  {
+    "name": "a cell whose page load now shows another view",
+    "document": {
+      "documentPath": "/sales",
+      "viewKey": "summary"
+    },
+    "target": {
+      "kind": "notebook",
+      "documentId": "here",
+      "documentPath": "/sales",
+      "viewKey": "report"
+    },
+    "shown": false
+  },
+  {
+    "name": "a cell of a view in a page that names none",
+    "document": {
+      "documentPath": "/sales"
+    },
+    "target": {
+      "kind": "notebook",
+      "documentId": "another",
+      "documentPath": "/sales",
+      "viewKey": "report"
+    },
+    "shown": false
+  },
+  {
+    "name": "a cell that names no view in a page that names one",
+    "document": {
+      "documentPath": "/sales",
+      "viewKey": "report"
+    },
+    "target": {
+      "kind": "notebook",
+      "documentId": "another",
+      "documentPath": "/sales"
+    },
+    "shown": false
+  },
+  {
+    "name": "a mark for every view",
+    "document": {
+      "documentPath": "/sales",
+      "viewKey": "report",
+      "sourceKey": "sales.py"
+    },
+    "target": {
+      "kind": "notebook"
+    },
+    "shown": true
+  },
+  {
+    "name": "a mark that names a view, in that view",
+    "document": {
+      "documentPath": "/sales",
+      "viewKey": "report",
+      "sourceKey": "sales.py"
+    },
+    "target": {
+      "kind": "notebook",
+      "viewKey": "report"
+    },
+    "shown": true
+  },
+  {
+    "name": "a mark that names a view, in another",
+    "document": {
+      "documentPath": "/sales"
+    },
+    "target": {
+      "kind": "notebook",
+      "viewKey": "report"
+    },
+    "shown": false
+  }
+]

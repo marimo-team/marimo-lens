@@ -1,6 +1,6 @@
 import { boundedUtf16, parseErrorCause } from "@marimo-lens/protocol";
 
-import type { CapturedSnapshot, CaptureResult } from "../types";
+import type { CapturedSnapshot, CaptureResult, Marker, OutputMark } from "../types";
 import type { SelectionCaptureTarget } from "./capture-plan";
 import type { RasterizeElement } from "./raster";
 
@@ -11,13 +11,15 @@ import { encodePng } from "./png";
 
 type SelectionCaptureOptions = SelectionCaptureTarget & {
   selectionId: string;
-  label: string;
+  marker: Marker;
   signal?: AbortSignal;
 };
 
 type OutputCaptureOptions = {
   imageId: string;
   output: HTMLElement;
+  /** The marks to draw on the output, the analyst's and agents'. */
+  marks?: ReadonlyArray<OutputMark>;
   signal?: AbortSignal;
 };
 
@@ -54,6 +56,7 @@ async function captureOutputSnapshotWith(
   const canvas = composeOutputEvidence({
     ownerDocument,
     ...evidence,
+    marks: options.marks ?? [],
   });
   const encoded = await encodePng(canvas, options.signal);
   throwIfCaptureAborted(options.signal, ownerDocument);
@@ -83,7 +86,7 @@ async function captureSelectionSnapshotWith(
     throwIfCaptureAborted(options.signal, ownerDocument);
     const canvas = composeSelectionEvidence({
       ownerDocument,
-      label: options.label,
+      marker: options.marker,
       ...evidence,
     });
     const encoded = await encodePng(canvas, options.signal);
@@ -104,7 +107,9 @@ async function captureSelectionSnapshotWith(
       },
     };
   } catch (error) {
-    if (isCaptureAbort(error)) throw error;
+    if (isCaptureAbort(error)) {
+      throw error;
+    }
     return {
       status: "failed",
       snapshot: {

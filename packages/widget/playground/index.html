@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lens playground</title>
+    <link rel="stylesheet" href="./notebook.css" />
+  </head>
+  <body class="light light-theme">
+    <header class="toolbar">
+      <strong>Lens playground</strong>
+      <select id="scenario" aria-label="Scenario"></select>
+      <button id="step" type="button" hidden></button>
+      <button id="theme" type="button">Dark</button>
+    </header>
+    <main id="App" class="notebook">
+      <div class="cell" id="cell-Hbol" data-cell-id="Hbol" data-cell-name="load_sales">
+        <div class="relative">
+          <div class="cm">
+            <div class="cm-editor">
+              <div class="cm-content">
+                <div class="cm-line">sales = pl.read_csv("sales.csv")</div>
+                <div class="cm-line">sales</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="output" id="output-Hbol">
+          <table>
+            <thead>
+              <tr>
+                <th>month</th>
+                <th>region</th>
+                <th>gross</th>
+                <th>refunds</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Jan</td>
+                <td>North</td>
+                <td>90</td>
+                <td>5</td>
+              </tr>
+              <tr>
+                <td>Jan</td>
+                <td>Central</td>
+                <td>60</td>
+                <td>45</td>
+              </tr>
+              <tr>
+                <td>Feb</td>
+                <td>East</td>
+                <td>144</td>
+                <td>9</td>
+              </tr>
+              <tr>
+                <td>Feb</td>
+                <td>West</td>
+                <td>84</td>
+                <td>21</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="cell" id="cell-PKri" data-cell-id="PKri" data-cell-name="net_chart">
+        <div class="relative">
+          <div class="cm">
+            <div class="cm-editor">
+              <div class="cm-content">
+                <div class="cm-line">net = alt.Chart(totals).mark_bar().encode(</div>
+                <div class="cm-line">x="region:N", y="net:Q")</div>
+                <div class="cm-line">net</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="output" id="output-PKri">
+          <svg
+            viewBox="0 0 400 220"
+            width="400"
+            height="220"
+            role="img"
+            aria-label="Net sales by region"
+          >
+            <rect x="20" y="150" width="60" height="50" fill="#4c78a8" />
+            <rect x="95" y="20" width="60" height="180" fill="#4c78a8" />
+            <rect x="170" y="80" width="60" height="120" fill="#4c78a8" />
+            <rect x="245" y="105" width="60" height="95" fill="#4c78a8" />
+            <rect x="320" y="110" width="60" height="90" fill="#4c78a8" />
+          </svg>
+        </div>
+      </div>
+      <div class="cell" id="cell-Xref" data-cell-id="Xref" data-cell-name="trend_chart">
+        <div class="relative">
+          <div class="cm">
+            <div class="cm-editor">
+              <div class="cm-content">
+                <div class="cm-line">trend = (</div>
+                <div class="cm-line">alt.Chart(net_of_refunds(sales))</div>
+                <div class="cm-line">.mark_line(point=True)</div>
+                <div class="cm-line">.encode(x="month:N")</div>
+                <div class="cm-line">)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="output" id="output-Xref">
+          <svg
+            viewBox="0 0 400 200"
+            width="400"
+            height="200"
+            role="img"
+            aria-label="Net sales by month"
+          >
+            <polyline
+              points="20,150 100,140 180,130 260,110 340,100"
+              fill="none"
+              stroke="#f58518"
+              stroke-width="3"
+            />
+            <polyline
+              points="20,170 100,165 180,160 260,150 340,145"
+              fill="none"
+              stroke="#e45756"
+              stroke-width="3"
+            />
+            <polyline
+              points="20,190 100,185 180,183 260,178 340,175"
+              fill="none"
+              stroke="#4c78a8"
+              stroke-width="3"
+            />
+          </svg>
+        </div>
+      </div>
+      <p id="summary" data-marimo-lens-cell-id="Hbol">
+        Refunds took 106 out of June across the five regions.
+      </p>
+      <div id="lens"></div>
+    </main>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

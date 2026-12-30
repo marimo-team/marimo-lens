@@ -1,12 +1,16 @@
 import type { Selection, SelectionAnchor } from "@marimo-lens/protocol";
 
+import type { NotebookDomAdapter } from "@/notebook/notebook-dom";
 import type { TargetSurface } from "@/notebook/target-surface";
 import type { ViewportPoint } from "@/notebook/types";
+import type { Draft } from "@/selection/draft";
 
 import { viewportToContent } from "@/selection/anchor";
+import { hasText, writtenDraft } from "@/selection/draft";
 
 export type SelectionMotion = "animate" | "instant";
-export type RequestSheetTab = "open" | "history";
+/** The requests sheet's tabs: Now, the live requests, and Earlier, the settled ones. */
+export type SheetTab = "now" | "earlier";
 
 export type WorkflowState =
   | { mode: "idle" }
@@ -22,27 +26,46 @@ export type WorkflowState =
       mode: "editingNote";
       selectionId: string;
       motion: SelectionMotion;
-      error?: string;
+      /** The person asked to leave a note they have not sent. Asking again discards it. */
+      leaving?: boolean;
     };
+
+/**
+ * The line the dock shows: what went wrong, or the request the person just
+ * sent. The live region reads it too.
+ */
+export type Notice =
+  | { kind: "error" | "info"; text: string }
+  | { kind: "sent"; selectionId: string; label: string };
 
 export type UiState = {
   workflow: WorkflowState;
-  pendingSelections: Selection[];
+  /**
+   * The selections drawn here that the kernel does not hold yet. A drawing
+   * reaches the kernel once, with its note, when the person presses Done.
+   */
+  drawings: ReadonlyArray<Selection>;
+  /** What the person wrote, by selection ID, until the kernel holds it or they discard it. */
+  drafts: ReadonlyMap<string, Draft>;
   optimisticCurrentSelectionId: string | null;
   busySelectionIds: ReadonlySet<string>;
-  clearPending: boolean;
   sheetOpen: boolean;
-  sheetTab: RequestSheetTab;
-  focusedHistoryKey: string | null;
-  /** History lists only the requests that shaped the current selection. */
-  historyShapedOnly: boolean;
+  sheetTab: SheetTab;
+  /**
+   * The agent's mark the analyst last opened. It never becomes current, so
+   * the dock and its marker show it as current while it stays shown.
+   */
+  shownMarkId: string | null;
+  /** What the live region reads. */
   announcement: string;
+  notice: Notice | null;
 };
 
 export type UiAction =
-  | { type: "arm" }
+  /** `touch` tells how a finger draws, which no tooltip shows there. */
+  | { type: "arm"; touch?: boolean }
   | { type: "disarm" }
-  | { type: "toggleArm" }
+  | { type: "toggleArm"; touch?: boolean }
   | { type: "focusTarget"; target: TargetSurface | null }
   | {
       type: "startDrag";
@@ -51,39 +74,40 @@ export type UiAction =
       point: ViewportPoint;
     }
   | { type: "moveDrag"; pointerId: number; point: ViewportPoint }
-  | { type: "selectionQueued"; selection: Selection; motion?: SelectionMotion }
-  /** The queued selection was committed or failed, as `announcement` says. */
-  | { type: "selectionSettled"; selectionId: string; announcement: string }
+  | { type: "selectionDrawn"; selection: Selection; motion?: SelectionMotion }
   | { type: "selectionActivated"; selectionId: string }
   | { type: "activationSettled"; selectionId: string; failure?: string }
-  | { type: "editNote"; selectionId: string; motion?: SelectionMotion }
+  /** `activates` is false for an agent's mark, which never becomes current. */
+  | { type: "editNote"; selectionId: string; motion?: SelectionMotion; activates?: boolean }
   | { type: "closeNote" }
+  /** Close the note, or ask first when that would discard text. See `discardsText`. */
+  | { type: "leaveNote" }
+  | { type: "writeNote"; selection: Selection; note: string }
   | { type: "noteSaveSucceeded"; selectionId: string; label: string }
-  | { type: "noteSaveFailed"; selectionId: string; message: string }
+  | { type: "noteSaveFailed"; selection: Selection; note: string; message: string }
   | { type: "mutationStarted"; selectionId: string }
   | { type: "mutationFinished"; selectionId: string }
-  | { type: "setClearPending"; pending: boolean }
-  | { type: "historyReopened"; label: string }
-  | { type: "setSheetTab"; tab: RequestSheetTab }
-  /** Keep the tab a sheet fell through to when its own tab emptied. */
-  | { type: "sheetFellThrough"; tab: RequestSheetTab }
-  | { type: "openHistory"; key: string }
-  | { type: "setShapedOnly"; enabled: boolean }
+  | { type: "reopened"; label: string }
   | { type: "setSheetOpen"; open: boolean }
   | { type: "toggleSheet" }
-  | { type: "announce"; message: string };
+  | { type: "setSheetTab"; tab: SheetTab }
+  | { type: "showMark"; selectionId: string }
+  | { type: "markAcknowledged"; selectionId: string }
+  /** Say `message` in the live region, and with a tone in the dock too. */
+  | { type: "announce"; message: string; tone?: "error" | "info" }
+  | { type: "dismissNotice" };
 
 export const INITIAL_UI_STATE: UiState = {
   workflow: { mode: "idle" },
-  pendingSelections: [],
+  drawings: [],
+  drafts: new Map(),
   optimisticCurrentSelectionId: null,
   busySelectionIds: new Set(),
-  clearPending: false,
   sheetOpen: false,
-  sheetTab: "open",
-  focusedHistoryKey: null,
-  historyShapedOnly: false,
+  sheetTab: "now",
+  shownMarkId: null,
   announcement: "",
+  notice: null,
 };
 
 export function uiReducer(state: UiState, action: UiAction): UiState {
@@ -93,23 +117,28 @@ export function uiReducer(state: UiState, action: UiAction): UiState {
         state,
         state.workflow.mode === "armed" || state.workflow.mode === "dragging"
           ? { type: "disarm" }
-          : { type: "arm" },
+          : { type: "arm", touch: action.touch },
       );
     case "arm":
       return {
         ...state,
         workflow: { mode: "armed", activeTarget: null },
         sheetOpen: false,
-        announcement: "Select mode active. Click a point or drag a region.",
+        shownMarkId: null,
+        notice: action.touch ? { kind: "info", text: TOUCH_HINT } : null,
+        announcement: `Select mode active. ${action.touch ? TOUCH_HINT : "Click a point or drag a region."}`,
       };
     case "disarm":
       return {
         ...state,
         workflow: { mode: "idle" },
         announcement: "Select mode closed.",
+        notice: null,
       };
     case "focusTarget":
-      if (state.workflow.mode !== "armed") return state;
+      if (state.workflow.mode !== "armed") {
+        return state;
+      }
       if (
         state.workflow.activeTarget?.key === action.target?.key &&
         state.workflow.activeTarget?.element === action.target?.element
@@ -124,7 +153,9 @@ export function uiReducer(state: UiState, action: UiAction): UiState {
         },
       };
     case "startDrag":
-      if (state.workflow.mode !== "armed") return state;
+      if (state.workflow.mode !== "armed") {
+        return state;
+      }
       return {
         ...state,
         workflow: {
@@ -143,7 +174,7 @@ export function uiReducer(state: UiState, action: UiAction): UiState {
         ...state,
         workflow: { ...state.workflow, current: action.point },
       };
-    case "selectionQueued":
+    case "selectionDrawn":
       return {
         ...state,
         workflow: {
@@ -151,27 +182,23 @@ export function uiReducer(state: UiState, action: UiAction): UiState {
           selectionId: action.selection.id,
           motion: action.motion ?? "animate",
         },
-        pendingSelections: [...state.pendingSelections, action.selection],
+        drawings: [...state.drawings, action.selection],
         optimisticCurrentSelectionId: action.selection.id,
         announcement: `${action.selection.label} selected.`,
-      };
-    case "selectionSettled":
-      return {
-        ...state,
-        pendingSelections: state.pendingSelections.filter(({ id }) => id !== action.selectionId),
-        optimisticCurrentSelectionId: releaseOptimistic(state, action.selectionId),
-        announcement: action.announcement,
+        notice: null,
       };
     case "selectionActivated":
       return {
         ...state,
         optimisticCurrentSelectionId: action.selectionId,
+        shownMarkId: null,
       };
     case "activationSettled":
       return {
-        ...state,
+        ...(action.failure === undefined
+          ? state
+          : uiReducer(state, { type: "announce", message: action.failure, tone: "error" })),
         optimisticCurrentSelectionId: releaseOptimistic(state, action.selectionId),
-        announcement: action.failure ?? state.announcement,
       };
     case "editNote":
       return {
@@ -181,35 +208,73 @@ export function uiReducer(state: UiState, action: UiAction): UiState {
           selectionId: action.selectionId,
           motion: action.motion ?? "animate",
         },
-        optimisticCurrentSelectionId: action.selectionId,
+        optimisticCurrentSelectionId:
+          action.activates === false ? state.optimisticCurrentSelectionId : action.selectionId,
+        shownMarkId: action.activates === false ? action.selectionId : null,
         sheetOpen: false,
+        notice: null,
       };
     case "closeNote":
       return { ...state, workflow: { mode: "idle" } };
-    case "noteSaveSucceeded":
+    case "leaveNote": {
+      if (state.workflow.mode !== "editingNote") {
+        return state;
+      }
+      if (discardsText(state) && !state.workflow.leaving) {
+        return {
+          ...state,
+          workflow: { ...state.workflow, leaving: true },
+          announcement: UNSENT_NOTE,
+        };
+      }
+      const { selectionId } = state.workflow;
+      const closed: UiState = { ...state, workflow: { mode: "idle" } };
+      // A note on its way to the kernel arrives with the editor closed too.
+      return state.busySelectionIds.has(selectionId) ? closed : dropDraft(closed, selectionId);
+    }
+    case "writeNote": {
+      const { id } = action.selection;
+      const draft = writtenDraft(state.drafts.get(id), action.selection, action.note);
+      const workflow = state.workflow;
       return {
         ...state,
+        workflow:
+          workflow.mode === "editingNote" && workflow.leaving
+            ? { ...workflow, leaving: false }
+            : workflow,
+        drafts:
+          draft === null ? withoutKey(state.drafts, id) : new Map(state.drafts).set(id, draft),
+      };
+    }
+    case "noteSaveSucceeded":
+      return {
+        ...dropDraft(state, action.selectionId),
         workflow:
           state.workflow.mode === "editingNote" && state.workflow.selectionId === action.selectionId
             ? { mode: "idle" }
             : state.workflow,
         busySelectionIds: without(state.busySelectionIds, action.selectionId),
-        optimisticCurrentSelectionId: releaseOptimistic(state, action.selectionId),
-        announcement: `${action.label} note updated.`,
+        announcement: "",
+        notice: { kind: "sent", selectionId: action.selectionId, label: action.label },
       };
-    case "noteSaveFailed":
+    case "noteSaveFailed": {
+      const { selection, note, message } = action;
+      const began = state.drafts.get(selection.id)?.selection ?? selection;
       return {
         ...state,
-        workflow:
-          state.workflow.mode === "editingNote" && state.workflow.selectionId === action.selectionId
-            ? { ...state.workflow, error: action.message }
-            : state.workflow,
-        busySelectionIds: without(state.busySelectionIds, action.selectionId),
-        announcement: action.message,
+        drafts: new Map(state.drafts).set(selection.id, {
+          selection: began,
+          note,
+          refusal: message,
+        }),
+        busySelectionIds: without(state.busySelectionIds, selection.id),
+        announcement: message,
       };
+    }
     case "mutationStarted":
       return {
         ...state,
+        notice: null,
         busySelectionIds: new Set(state.busySelectionIds).add(action.selectionId),
       };
     case "mutationFinished":
@@ -217,48 +282,64 @@ export function uiReducer(state: UiState, action: UiAction): UiState {
         ...state,
         busySelectionIds: without(state.busySelectionIds, action.selectionId),
       };
-    case "setClearPending":
-      return { ...state, clearPending: action.pending };
-    case "historyReopened":
-      return {
-        ...state,
-        sheetTab: "open",
-        focusedHistoryKey: null,
-        announcement: `${action.label} reopened.`,
-      };
-    case "setSheetTab":
-      return {
-        ...state,
-        sheetTab: action.tab,
-        focusedHistoryKey: null,
-      };
-    case "sheetFellThrough":
-      return { ...state, sheetTab: action.tab };
-    case "openHistory":
-      return {
-        ...state,
-        sheetOpen: true,
-        sheetTab: "history",
-        focusedHistoryKey: action.key,
-        historyShapedOnly: false,
-      };
-    case "setShapedOnly":
-      return { ...state, historyShapedOnly: action.enabled };
+    case "reopened":
+      return { ...state, announcement: `${action.label} reopened.` };
     case "setSheetOpen":
-      return { ...state, sheetOpen: action.open };
-    // The sheet opens on Open, where the current selection is. With nothing
-    // open it shows History instead.
+      return { ...state, sheetOpen: action.open, notice: action.open ? null : state.notice };
     case "toggleSheet":
+      // The sheet opens on Now.
       return state.sheetOpen
         ? { ...state, sheetOpen: false }
-        : { ...state, sheetOpen: true, sheetTab: "open", focusedHistoryKey: null };
+        : { ...state, sheetOpen: true, sheetTab: "now", notice: null };
+    case "setSheetTab":
+      return { ...state, sheetTab: action.tab };
+    case "showMark":
+      return { ...state, shownMarkId: action.selectionId };
+    // An acknowledged mark leaves the output, so it stops showing.
+    case "markAcknowledged":
+      return state.shownMarkId === action.selectionId ? { ...state, shownMarkId: null } : state;
     case "announce":
-      return { ...state, announcement: action.message };
+      return {
+        ...state,
+        announcement: action.message,
+        notice: action.tone ? { kind: action.tone, text: action.message } : state.notice,
+      };
+    case "dismissNotice":
+      return { ...state, notice: null };
   }
 }
 
-export function previewAnchor(workflow: WorkflowState): SelectionAnchor | null {
-  if (workflow.mode !== "dragging") return null;
+const TOUCH_HINT = "Tap a point, or hold and drag a region.";
+
+/** What the editor says when leaving would discard text. */
+export const UNSENT_NOTE = "This note is not sent. Escape or Discard drops it.";
+
+/**
+ * Whether leaving the open note discards text the person wrote. A note being
+ * sent stays on its way, so leaving it discards nothing.
+ */
+export function discardsText(state: UiState): boolean {
+  const { workflow, busySelectionIds, drafts } = state;
+  return (
+    workflow.mode === "editingNote" &&
+    !busySelectionIds.has(workflow.selectionId) &&
+    hasText(drafts.get(workflow.selectionId))
+  );
+}
+
+/** The region a drag would select now. On code it snaps to whole lines. */
+export function previewAnchor(
+  workflow: WorkflowState,
+  dom: NotebookDomAdapter,
+): SelectionAnchor | null {
+  if (workflow.mode !== "dragging") {
+    return null;
+  }
+  if (workflow.target.target.kind === "code") {
+    return (
+      dom.codeGesture(workflow.target.element, workflow.start, workflow.current)?.anchor ?? null
+    );
+  }
   return gestureAnchor(workflow.target.element, workflow.start, workflow.current);
 }
 
@@ -270,11 +351,15 @@ export function gestureAnchor(
   const deltaX = Math.abs(end.x - start.x);
   const deltaY = Math.abs(end.y - start.y);
   const first = viewportToContent(output, start.x, start.y);
-  if (deltaX < 5 || deltaY < 5) return { kind: "point", ...first };
+  if (deltaX < 5 || deltaY < 5) {
+    return { kind: "point", ...first };
+  }
   const last = viewportToContent(output, end.x, end.y);
   const width = Math.abs(last.x - first.x);
   const height = Math.abs(last.y - first.y);
-  if (width === 0 || height === 0) return { kind: "point", ...first };
+  if (width === 0 || height === 0) {
+    return { kind: "point", ...first };
+  }
   return {
     kind: "rect",
     x: Math.min(first.x, last.x),
@@ -284,11 +369,33 @@ export function gestureAnchor(
   };
 }
 
+/** Forget what the person wrote or drew under `selectionId`. */
+function dropDraft(state: UiState, selectionId: string): UiState {
+  return {
+    ...state,
+    drawings: state.drawings.filter(({ id }) => id !== selectionId),
+    drafts: withoutKey(state.drafts, selectionId),
+    optimisticCurrentSelectionId: releaseOptimistic(state, selectionId),
+  };
+}
+
 /** Drop the optimistic current selection once `selectionId` settles, unless another took its place. */
 function releaseOptimistic(state: UiState, selectionId: string): string | null {
   return state.optimisticCurrentSelectionId === selectionId
     ? null
     : state.optimisticCurrentSelectionId;
+}
+
+function withoutKey<Value>(
+  values: ReadonlyMap<string, Value>,
+  key: string,
+): ReadonlyMap<string, Value> {
+  if (!values.has(key)) {
+    return values;
+  }
+  const next = new Map(values);
+  next.delete(key);
+  return next;
 }
 
 function without(values: ReadonlySet<string>, value: string): ReadonlySet<string> {

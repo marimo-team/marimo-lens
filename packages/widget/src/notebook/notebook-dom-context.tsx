@@ -1,4 +1,6 @@
-import { createContext, useContext, type ReactNode } from "react";
+import type { ReactNode } from "react";
+
+import { createContext, useContext } from "react";
 
 import type { NotebookDomAdapter } from "@/notebook/notebook-dom";
 
@@ -16,6 +18,8 @@ export function NotebookDomProvider({
 
 export function useNotebookDom(): NotebookDomAdapter {
   const adapter = useContext(NotebookDomContext);
-  if (!adapter) throw new Error("Lens notebook DOM is unavailable");
+  if (!adapter) {
+    throw new Error("Lens notebook DOM is unavailable");
+  }
   return adapter;
 }

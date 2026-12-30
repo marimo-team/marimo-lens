@@ -1,8 +1,9 @@
 import type { AttentionActivityStartEvent, Trail } from "@marimo-lens/protocol";
 
 import type { NotebookDomAdapter } from "@/notebook/notebook-dom";
+import type { ViewportBounds } from "@/notebook/viewport";
 
-import { sameBounds, type ViewportBounds } from "@/notebook/viewport";
+import { sameBounds } from "@/notebook/viewport";
 
 const ACTIVITY_EXIT_MS = 120;
 const REVEAL_EXIT_MS = 180;
@@ -44,13 +45,12 @@ export type TrailNavigation = {
 
 type ActiveTrail = {
   route: Trail;
-  locators: TargetLocator[];
+  locators: Array<TargetLocator>;
   index: number;
   expiresAt: number | null;
 };
 
 type ActiveAttention = Omit<TargetAttentionPresentation, "bounds" | "viewport"> & {
-  activityId: string | null;
   exitDuration: number;
   framingTimeout: number;
   observedTarget: HTMLElement | null;
@@ -64,8 +64,7 @@ type ActiveAttention = Omit<TargetAttentionPresentation, "bounds" | "viewport"> 
 
 type AttentionRequest = {
   kind: TargetAttentionKind;
-  activityId: string | null;
-  durationMs: number | null;
+  expiresAt: number | null;
   label: string | null;
   message: string | null;
 };
@@ -78,6 +77,10 @@ type ElementSize = {
 export class TargetAttentionController {
   readonly #dom: NotebookDomAdapter;
   readonly #onChange: (presentation: TargetAttentionPresentation | null) => void;
+  readonly #onWork: (opening: string | null) => void;
+  #work: { opening: string; request: AttentionRequest; locator: TargetLocator | null } | null =
+    null;
+  #workTimer = 0;
   #active: ActiveAttention | null = null;
   #sequence = 0;
   #trail: ActiveTrail | null = null;
@@ -88,26 +91,55 @@ export class TargetAttentionController {
   constructor(
     dom: NotebookDomAdapter,
     onChange: (presentation: TargetAttentionPresentation | null) => void,
+    onWork: (opening: string | null) => void,
   ) {
     this.#dom = dom;
     this.#onChange = onChange;
+    this.#onWork = onWork;
   }
 
-  startActivity(activity: AttentionActivityStartEvent["payload"], locator: TargetLocator): void {
-    this.#trail = null;
-    this.#start(
-      {
-        kind: "activity",
-        activityId: activity.activityId,
-        durationMs: activity.durationMs ?? null,
-        label: activity.label ?? null,
-        message: activity.message ?? null,
-      },
-      locator,
-    );
+  // The row reports work even when a Trail owns the page or a chat has no cell.
+  startActivity(
+    activity: AttentionActivityStartEvent["payload"],
+    locator: TargetLocator | null,
+    receivedAt = this.#now(),
+  ): void {
+    const { activityId: opening, durationMs, label, message } = activity;
+    const deadline = durationMs === undefined ? null : receivedAt + durationMs;
+    if (deadline !== null && deadline <= this.#now()) {
+      return;
+    }
+    const request: AttentionRequest = {
+      kind: "activity",
+      expiresAt: deadline === null ? null : deadline + ACTIVITY_EXIT_MS,
+      label: label ?? null,
+      message: message ?? null,
+    };
+    this.#dom.window.clearTimeout(this.#workTimer);
+    this.#work = { opening, request, locator };
+    this.#onWork(opening);
+    if (deadline !== null) {
+      this.#workTimer = this.#dom.window.setTimeout(
+        () => this.#forgetWork(),
+        deadline - this.#now(),
+      );
+    }
+    if (!this.#trail) {
+      if (locator) {
+        this.#start(request, locator);
+      } else {
+        this.#clear(true);
+      }
+    }
   }
 
-  reveal(route: Trail, locators: TargetLocator[]): void {
+  #forgetWork(): void {
+    this.#dom.window.clearTimeout(this.#workTimer);
+    this.#work = null;
+    this.#onWork(null);
+  }
+
+  reveal(route: Trail, locators: Array<TargetLocator>): void {
     this.#trail = {
       route,
       locators,
@@ -119,29 +151,31 @@ export class TargetAttentionController {
   }
 
   stopActivity(activityId: string): void {
-    const active = this.#active;
-    if (active?.kind === "activity" && active.activityId === activityId) {
-      this.#clear(true);
+    if (this.#work?.opening === activityId) {
+      this.#forgetWork();
+      if (!this.#trail) {
+        this.#clear(true);
+      }
     }
   }
 
   endTrail(id?: string): void {
-    if (!this.#trail || (id !== undefined && id !== this.#trail.route.id)) return;
-    this.#trail = null;
+    if (!this.#trail || (id !== undefined && id !== this.#trail.route.id)) {
+      return;
+    }
     this.#clear(true);
   }
 
   #showTrail(trail: ActiveTrail): void {
-    const step = trail.route.steps[trail.index]!;
+    const step = trail.route.steps[trail.index];
     this.#start(
       {
         kind: "reveal",
-        activityId: null,
-        durationMs: null,
+        expiresAt: trail.expiresAt,
         label: step.label ?? null,
         message: step.message ?? null,
       },
-      trail.locators[trail.index]!,
+      trail.locators[trail.index],
     );
   }
 
@@ -149,16 +183,19 @@ export class TargetAttentionController {
     if (
       this.#trail !== trail ||
       (trail.expiresAt !== null && this.#now() >= trail.expiresAt - REVEAL_EXIT_MS)
-    )
+    ) {
       return;
+    }
     const index = Math.max(0, Math.min(trail.route.steps.length - 1, trail.index + delta));
-    if (index === trail.index) return;
+    if (index === trail.index) {
+      return;
+    }
     trail.index = index;
     this.#showTrail(trail);
   }
 
   dispose(): void {
-    this.#trail = null;
+    this.#forgetWork();
     this.#clear(true);
   }
 
@@ -168,18 +205,11 @@ export class TargetAttentionController {
     const frameRequested = this.#reframe(request.kind, target);
 
     const exitDuration = request.kind === "activity" ? ACTIVITY_EXIT_MS : REVEAL_EXIT_MS;
-    const duration = request.durationMs;
-    const expiresAt = this.#trail
-      ? this.#trail.expiresAt
-      : duration === null
-        ? null
-        : this.#now() + duration + exitDuration;
     const active: ActiveAttention = {
       ...request,
       sequence: ++this.#sequence,
       locator,
       target,
-      expiresAt,
       exitDuration,
       framing: frameRequested ? "pending" : "settled",
       framingTimeout: 0,
@@ -196,15 +226,21 @@ export class TargetAttentionController {
     this.#scheduleFraming(active);
     this.#observeTarget(active, target);
     this.#stopLayout ??= this.#dom.subscribeLayout(() => {
-      if (this.#active) this.#refresh(this.#active);
+      if (this.#active) {
+        this.#refresh(this.#active);
+      }
     });
     this.#dom.document.addEventListener("visibilitychange", active.visibilityListener);
     this.#schedule(active);
-    if (this.#active === active) this.#emit(active);
+    if (this.#active === active) {
+      this.#emit(active);
+    }
   }
 
   #refresh(active: ActiveAttention, reframe = false): void {
-    if (this.#active !== active) return;
+    if (this.#active !== active) {
+      return;
+    }
     if (active.expiresAt !== null && this.#now() >= active.expiresAt) {
       this.#clear(true);
       return;
@@ -225,8 +261,11 @@ export class TargetAttentionController {
     if (active.kind === "activity" && activityTargetChanged) {
       this.#beginFraming(active, target);
     } else if (active.kind === "activity" && reframe) {
-      if (active.framing === "pending") active.reframeAfterPending = true;
-      else this.#beginFraming(active, target);
+      if (active.framing === "pending") {
+        active.reframeAfterPending = true;
+      } else {
+        this.#beginFraming(active, target);
+      }
     } else if (active.kind === "reveal" && !active.revealFramed && target !== null) {
       active.revealFramed = this.#beginFraming(active, target);
     }
@@ -235,7 +274,9 @@ export class TargetAttentionController {
   }
 
   #reframe(kind: TargetAttentionKind, target: HTMLElement | null): boolean {
-    if (!target) return false;
+    if (!target) {
+      return false;
+    }
     const rect = target.getBoundingClientRect();
     const viewport = this.#dom.viewportBounds();
     if (kind !== "reveal" && isFullyVisible(viewport, rect)) {
@@ -252,13 +293,17 @@ export class TargetAttentionController {
           ? "instant"
           : "smooth",
     });
-    if (this.#trail) this.#cancelScroll = () => this.#dom.stopScroll(target);
+    if (this.#trail) {
+      this.#cancelScroll = () => this.#dom.stopScroll(target);
+    }
     return true;
   }
 
   #beginFraming(active: ActiveAttention, target: HTMLElement | null): boolean {
     const requested = this.#reframe(active.kind, target);
-    if (!requested) return false;
+    if (!requested) {
+      return false;
+    }
     active.framing = "pending";
     active.reframeAfterPending = false;
     this.#scheduleFraming(active);
@@ -267,15 +312,19 @@ export class TargetAttentionController {
 
   #scheduleFraming(active: ActiveAttention): void {
     this.#dom.window.clearTimeout(active.framingTimeout);
-    if (active.framing !== "pending") return;
+    if (active.framing !== "pending") {
+      return;
+    }
     active.framingTimeout = this.#dom.window.setTimeout(
       () => this.#settleFraming(active),
-      (this.#trail?.route.steps.length ?? 0) > 1 ? 2_000 : FRAMING_SETTLE_MS,
+      (this.#trail?.route.steps.length ?? 0) > 1 ? 2000 : FRAMING_SETTLE_MS,
     );
   }
 
   #settleFraming(active: ActiveAttention): void {
-    if (this.#active !== active || active.framing !== "pending") return;
+    if (this.#active !== active || active.framing !== "pending") {
+      return;
+    }
     const reframe = active.kind === "activity" && active.reframeAfterPending;
     this.#finishFraming(active);
     this.#refresh(active, reframe);
@@ -289,7 +338,9 @@ export class TargetAttentionController {
   }
 
   #handleVisibility(active: ActiveAttention): void {
-    if (this.#active !== active || this.#dom.document.visibilityState === "hidden") return;
+    if (this.#active !== active || this.#dom.document.visibilityState === "hidden") {
+      return;
+    }
     if (active.expiresAt !== null && this.#now() >= active.expiresAt) {
       this.#clear(true);
       return;
@@ -300,7 +351,9 @@ export class TargetAttentionController {
 
   #schedule(active: ActiveAttention): void {
     this.#dom.window.clearTimeout(active.timeout);
-    if (active.expiresAt === null) return;
+    if (active.expiresAt === null) {
+      return;
+    }
     const now = this.#now();
     if (now >= active.expiresAt) {
       this.#clear(true);
@@ -315,8 +368,12 @@ export class TargetAttentionController {
   }
 
   #advance(active: ActiveAttention): void {
-    if (this.#active !== active) return;
-    if (active.expiresAt === null) return;
+    if (this.#active !== active) {
+      return;
+    }
+    if (active.expiresAt === null) {
+      return;
+    }
     const now = this.#now();
     if (now >= active.expiresAt) {
       this.#clear(true);
@@ -341,8 +398,9 @@ export class TargetAttentionController {
       previous.framing === framing &&
       sameBounds(previous.bounds, bounds) &&
       sameBounds(previous.viewport, viewport)
-    )
+    ) {
       return;
+    }
     const trail = this.#trail;
     const presentation: TargetAttentionPresentation = {
       sequence,
@@ -365,7 +423,9 @@ export class TargetAttentionController {
         previous: () => this.#moveTrail(trail, -1),
         next: () => this.#moveTrail(trail, 1),
         close: () => {
-          if (this.#trail === trail) this.endTrail();
+          if (this.#trail === trail) {
+            this.endTrail();
+          }
         },
       };
     }
@@ -374,14 +434,20 @@ export class TargetAttentionController {
   }
 
   #observeTarget(active: ActiveAttention, target: HTMLElement | null): void {
-    if (active.observedTarget === target) return;
+    if (active.observedTarget === target) {
+      return;
+    }
     active.resizeObserver?.disconnect();
     active.resizeObserver = null;
     active.observedTarget = target;
     active.observedTargetSize = target ? targetSize(target) : null;
-    if (!target) return;
+    if (!target) {
+      return;
+    }
     active.resizeObserver = new this.#dom.window.ResizeObserver(() => {
-      if (this.#active !== active || active.observedTarget !== target) return;
+      if (this.#active !== active || active.observedTarget !== target) {
+        return;
+      }
       const size = targetSize(target);
       const changed = !sameSize(active.observedTargetSize, size);
       active.observedTargetSize = size;
@@ -392,7 +458,9 @@ export class TargetAttentionController {
 
   #clear(notify: boolean): void {
     const active = this.#active;
-    if (!active) return;
+    if (!active) {
+      return;
+    }
     this.#active = null;
     this.#cancelScroll?.();
     this.#cancelScroll = null;
@@ -406,7 +474,18 @@ export class TargetAttentionController {
       this.#stopLayout = null;
     }
     this.#dom.document.removeEventListener("visibilitychange", active.visibilityListener);
-    if (notify) this.#onChange(null);
+    if (notify) {
+      const work = this.#work;
+      if (
+        active.kind === "reveal" &&
+        work?.locator &&
+        (work.request.expiresAt === null || this.#now() < work.request.expiresAt - ACTIVITY_EXIT_MS)
+      ) {
+        this.#start(work.request, work.locator);
+      } else {
+        this.#onChange(null);
+      }
+    }
   }
 
   #now(): number {
@@ -416,7 +495,9 @@ export class TargetAttentionController {
 
 export function cellAddressTarget(dom: NotebookDomAdapter, cellId: string): HTMLElement | null {
   const cell = dom.getCell(cellId);
-  if (cell && isRendered(dom.window, cell)) return cell;
+  if (cell && isRendered(dom.window, cell)) {
+    return cell;
+  }
   const output = dom.getOutputCell(cellId)?.element ?? null;
   return output && isRendered(dom.window, output) ? output : null;
 }

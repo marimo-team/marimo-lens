@@ -51,6 +51,7 @@ jobs:
           vp run typecheck
           vp run lock:check
           vp run @marimo-lens/scripts#test
+          vp run @marimo-lens/e2e#test
           git diff --check
   build-browser:
     name: Browser assets

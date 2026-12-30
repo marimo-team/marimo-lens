@@ -1,7 +1,9 @@
 export function containsOpenTree(root: Node, node: Node): boolean {
   let current: Node | null = node;
   while (current) {
-    if (root === current || root.contains(current)) return true;
+    if (root === current || root.contains(current)) {
+      return true;
+    }
     const currentRoot = current.getRootNode();
     current = isShadowRoot(currentRoot) ? currentRoot.host : null;
   }
@@ -14,22 +16,33 @@ export function containsOpenTree(root: Node, node: Node): boolean {
  * `querySelectorAll("*")` or a recursive `children` loop.
  */
 export function* descendantElements(root: Node): Generator<Element> {
-  // SAFETY: a node without an owner document is a document itself.
-  const ownerDocument = root.ownerDocument ?? (root as Document);
+  const ownerDocument = isDocument(root) ? root : root.ownerDocument;
+  if (!ownerDocument) {
+    return;
+  }
   const walker = ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    // SAFETY: SHOW_ELEMENT makes the walker visit elements only.
-    yield node as Element;
+    if (isElement(node)) {
+      yield node;
+    }
   }
 }
 
 /** Return whether an element below `root`, in any open shadow tree, satisfies `test`. */
 export function someOpenTreeElement(root: Node, test: (element: Element) => boolean): boolean {
   for (const element of descendantElements(root)) {
-    if (test(element)) return true;
-    if (element.shadowRoot && someOpenTreeElement(element.shadowRoot, test)) return true;
+    if (test(element)) {
+      return true;
+    }
+    if (element.shadowRoot && someOpenTreeElement(element.shadowRoot, test)) {
+      return true;
+    }
   }
   return false;
+}
+
+function isDocument(node: Node): node is Document {
+  return node.nodeType === node.DOCUMENT_NODE;
 }
 
 export function isShadowRoot(value: Node): value is ShadowRoot {
@@ -40,7 +53,9 @@ export function composedClosest(node: Element, selector: string): Element | null
   let current: Element | null = node;
   while (current) {
     const match = current.closest(selector);
-    if (match) return match;
+    if (match) {
+      return match;
+    }
     const root = current.getRootNode();
     current = isShadowRoot(root) ? root.host : null;
   }

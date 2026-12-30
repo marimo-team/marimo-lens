@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sales report</title>
+    <link rel="stylesheet" href="./notebook.css" />
+  </head>
+  <body class="light light-theme">
+    <!--
+      A report site renders the outputs of reports/sales.py and a preview of
+      reports/churn.py. Its Lens view selects inside #sales-report alone.
+    -->
+    <header class="toolbar" data-marimo-lens-source="reports/sales.py">
+      <strong>Sales report</strong>
+      <select id="scenario" aria-label="Scenario" hidden></select>
+      <button id="step" type="button" hidden></button>
+      <button id="theme" type="button">Dark</button>
+      <button id="refresh" type="button">Refresh report</button>
+      <figure id="headline">Q1 revenue $4.2M</figure>
+    </header>
+    <div
+      data-marimo-lens-view="sales-report"
+      data-marimo-lens-source="reports/sales.py"
+      data-marimo-lens-content="#sales-report"
+      data-marimo-lens-pick="figure, tr[id]"
+    >
+      <div id="lens"></div>
+    </div>
+    <main class="notebook">
+      <article id="sales-report" data-marimo-lens-source="reports/sales.py">
+        <section
+          id="monthly"
+          class="output"
+          data-marimo-lens-output-cell-id="PKri"
+          data-marimo-lens-label="Monthly revenue"
+        >
+          <h2>Monthly revenue</h2>
+          <svg width="320" height="130" role="img" aria-label="Monthly bars">
+            <rect x="20" y="34" width="72" height="96" fill="#0880ea" />
+            <rect x="124" y="16" width="72" height="114" fill="#0880ea" />
+            <rect x="228" y="4" width="72" height="126" fill="#0880ea" />
+          </svg>
+        </section>
+        <figure id="margin" data-marimo-lens-label="Gross margin">
+          <figcaption>Gross margin</figcaption>
+          <svg width="320" height="110" role="img" aria-label="Margin line">
+            <polyline
+              points="20,90 120,60 220,70 300,20"
+              fill="none"
+              stroke="#0880ea"
+              stroke-width="8"
+            />
+          </svg>
+        </figure>
+        <p id="method">Revenue includes refunds recorded in the same month.</p>
+        <table id="regions">
+          <thead>
+            <tr>
+              <th>Region</th>
+              <th>Revenue</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr id="region-north" data-marimo-lens-label="North region">
+              <td>North</td>
+              <td>$1.9M</td>
+            </tr>
+            <tr id="region-south" data-marimo-lens-label="South region">
+              <td>South</td>
+              <td>$2.3M</td>
+            </tr>
+          </tbody>
+        </table>
+        <!-- Cell Rg1n computes the region totals, which the page draws here alone. -->
+        <figure
+          id="region-share"
+          data-marimo-lens-inputs="region-totals"
+          data-marimo-lens-label="Region share"
+        >
+          <span
+            id="region-totals"
+            hidden
+            data-marimo-lens-cell-id="Rg1n"
+            data-marimo-lens-selector="region_totals"
+          ></span>
+          <figcaption>Region share</figcaption>
+          <svg width="320" height="40" role="img" aria-label="Region share bar">
+            <rect x="20" y="8" width="128" height="24" fill="#0880ea" />
+            <rect x="148" y="8" width="152" height="24" fill="#7b8794" />
+          </svg>
+        </figure>
+        <figure
+          id="revenue-against-churn"
+          data-marimo-lens-inputs="monthly churn-rate"
+          data-marimo-lens-label="Revenue against churn"
+        >
+          <figcaption>Revenue against churn</figcaption>
+          <svg width="320" height="90" role="img" aria-label="Revenue against churn">
+            <circle cx="80" cy="45" r="30" fill="#0880ea" />
+            <circle cx="220" cy="45" r="30" fill="#7b8794" />
+          </svg>
+        </figure>
+        <aside data-marimo-lens-source="reports/churn.py">
+          <figure id="churn-rate" data-marimo-lens-cell-id="Ch1n">
+            <figcaption>Churn rate, from the churn notebook</figcaption>
+            <svg width="320" height="60" role="img" aria-label="Churn bars">
+              <rect x="20" y="20" width="280" height="30" fill="#7b8794" />
+            </svg>
+          </figure>
+        </aside>
+      </article>
+      <aside id="churn-preview" data-marimo-lens-source="reports/churn.py">
+        <section
+          id="cohorts"
+          class="output"
+          data-marimo-lens-output-cell-id="Ch2n"
+          data-marimo-lens-label="Cohorts"
+        >
+          <h2>Cohorts</h2>
+          <figure id="cohort-chart">
+            <svg width="320" height="60" role="img" aria-label="Cohort bars">
+              <rect x="20" y="20" width="200" height="30" fill="#7b8794" />
+            </svg>
+          </figure>
+        </section>
+      </aside>
+    </main>
+    <script type="module">
+      // The report renders its sales outputs again from the same markup, as a
+      // host does after the notebook reruns, with a status line above them.
+      // Every element is new and keeps its id.
+      const markup = document.getElementById("sales-report").cloneNode(true);
+      document.getElementById("refresh").addEventListener("click", () => {
+        const report = markup.cloneNode(true);
+        const status = document.createElement("p");
+        status.textContent = `Updated at ${new Date().toLocaleTimeString()}`;
+        report.prepend(status);
+        document.getElementById("sales-report").replaceWith(report);
+      });
+    </script>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

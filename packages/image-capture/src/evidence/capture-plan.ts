@@ -1,16 +1,16 @@
 import type { DomHintBounds, SelectionAnchor } from "@marimo-lens/protocol";
 
+import type { OutputContentMetrics } from "./geometry";
 import type { CaptureRegion } from "./raster";
 
 import {
   anchorForDetail,
   contentBoundsInOutput,
-  type OutputContentMetrics,
   outputContentMetrics,
   parentElementAcrossShadow,
   relativeOutputBounds,
 } from "./geometry";
-import { ownerError } from "./owner-realm";
+import { ownerError, ownerWindow } from "./owner-realm";
 import { exceedsCaptureDimensions } from "./png";
 
 export type SelectionCaptureTarget = {
@@ -60,10 +60,16 @@ export function planSelectionCapture(target: SelectionCaptureTarget): SelectionC
 }
 
 function captureContextElement(output: HTMLElement, context?: "auto" | HTMLElement): HTMLElement {
-  if (context === undefined) return output;
-  if (context === "auto") return selectionContextElement(output);
+  if (context === undefined) {
+    return output;
+  }
+  if (context === "auto") {
+    return selectionContextElement(output);
+  }
   let ancestor: Element | null = output;
-  while (ancestor && ancestor !== context) ancestor = parentElementAcrossShadow(ancestor);
+  while (ancestor && ancestor !== context) {
+    ancestor = parentElementAcrossShadow(ancestor);
+  }
   if (
     !ancestor ||
     context === output.ownerDocument.body ||
@@ -80,7 +86,9 @@ function captureContextElement(output: HTMLElement, context?: "auto" | HTMLEleme
 /** Include a nearby card or row for small DOM targets, never the whole page. */
 function selectionContextElement(output: HTMLElement): HTMLElement {
   const bounds = output.getBoundingClientRect();
-  if ((bounds.width >= 240 && bounds.height >= 120) || clipsContent(output)) return output;
+  if ((bounds.width >= 240 && bounds.height >= 120) || clipsContent(output)) {
+    return output;
+  }
   let candidate = output;
   let parent = parentElementAcrossShadow(output);
   while (
@@ -92,13 +100,18 @@ function selectionContextElement(output: HTMLElement): HTMLElement {
       !isHTMLElement(parent) ||
       clipsContent(parent) ||
       parent.hasAttribute("data-marimo-lens-ui")
-    )
+    ) {
       break;
+    }
     const rect = parent.getBoundingClientRect();
-    if (rect.width > 2_000 || rect.height > 720) break;
+    if (rect.width > 2000 || rect.height > 720) {
+      break;
+    }
     if (rect.width >= bounds.width && rect.height >= bounds.height) {
       candidate = parent;
-      if (rect.width >= 240 && rect.height >= 120) break;
+      if (rect.width >= 240 && rect.height >= 120) {
+        break;
+      }
     }
     parent = parentElementAcrossShadow(parent);
   }
@@ -113,18 +126,16 @@ function contextCaptureRegion(
   const preferredHeight = Math.min(480, Math.max(120, metrics.height));
   const width = Math.max(preferredWidth, Math.min(metrics.width, attention.width + 32));
   const height = Math.max(preferredHeight, Math.min(metrics.height, attention.height + 32));
-  const position = (size: number, extent: number, center: number) =>
-    size > extent ? (extent - size) / 2 : Math.max(0, Math.min(center - size / 2, extent - size));
   return {
-    x: position(width, metrics.width, attention.x + attention.width / 2),
-    y: position(height, metrics.height, attention.y + attention.height / 2),
+    x: centerRegion(width, metrics.width, attention.x + attention.width / 2),
+    y: centerRegion(height, metrics.height, attention.y + attention.height / 2),
     width,
     height,
   };
 }
 
 function clipsContent(element: HTMLElement): boolean {
-  const style = element.ownerDocument.defaultView!.getComputedStyle(element);
+  const style = ownerWindow(element.ownerDocument).getComputedStyle(element);
   return [style.overflowX, style.overflowY].some((overflow) =>
     ["auto", "scroll", "hidden", "clip"].includes(overflow),
   );
@@ -137,18 +148,26 @@ function detailCaptureElement(element: Element, output: HTMLElement): HTMLElemen
     if (isHTMLElement(current)) {
       candidate = current;
       const rect = current.getBoundingClientRect();
-      if (rect.width >= 240 && rect.height >= 120) return current;
+      if (rect.width >= 240 && rect.height >= 120) {
+        return current;
+      }
     }
     const parent = parentElementAcrossShadow(current);
-    if (!parent) break;
-    if (isScrollable(parent)) return candidate;
+    if (!parent) {
+      break;
+    }
+    if (isScrollable(parent)) {
+      return candidate;
+    }
     current = parent;
   }
   return candidate;
 }
 
 function selectionDetailTarget(options: SelectionCaptureTarget): DetailTarget | null {
-  if (!options.detailElement) return null;
+  if (!options.detailElement) {
+    return null;
+  }
   const target =
     options.detailElement === options.output
       ? options.output
@@ -157,7 +176,9 @@ function selectionDetailTarget(options: SelectionCaptureTarget): DetailTarget | 
     target === options.output
       ? isLargeOutput(options.output)
       : hasScrolledAncestor(target, options.output) || isLargeOutput(options.output);
-  if (!needsDetail) return null;
+  if (!needsDetail) {
+    return null;
+  }
   return {
     element: target,
     bounds: relativeOutputBounds(target, options.output),
@@ -167,7 +188,9 @@ function selectionDetailTarget(options: SelectionCaptureTarget): DetailTarget | 
 function hasScrolledAncestor(element: Element, output: HTMLElement): boolean {
   let current: Element | null = parentElementAcrossShadow(element);
   while (current && current !== output) {
-    if (isScrollable(current) && (current.scrollTop !== 0 || current.scrollLeft !== 0)) return true;
+    if (isScrollable(current) && (current.scrollTop !== 0 || current.scrollLeft !== 0)) {
+      return true;
+    }
     current = parentElementAcrossShadow(current);
   }
   return false;
@@ -186,6 +209,11 @@ function isScrollable(element: Element): element is HTMLElement {
 }
 
 function isHTMLElement(element: Element): element is HTMLElement {
-  const window = element.ownerDocument.defaultView;
-  return window !== null && element instanceof window.HTMLElement;
+  return element.namespaceURI === "http://www.w3.org/1999/xhtml";
+}
+
+function centerRegion(size: number, extent: number, center: number) {
+  return size > extent
+    ? (extent - size) / 2
+    : Math.max(0, Math.min(center - size / 2, extent - size));
 }

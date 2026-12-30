@@ -142,9 +142,11 @@ const CAPTURE_STYLE_PROPERTIES = [
   "cursor",
 ] as const;
 
-export type ElementCaptureGeometry = {
+type ElementCaptureGeometry = {
   width: number;
   height: number;
+  /** See `collapsedTopMargin`. */
+  shift: number;
   style: Record<string, string>;
 };
 
@@ -176,7 +178,7 @@ export async function captureElementRaster(
       left: "0",
       right: "auto",
       bottom: "auto",
-      transform: `translate(${-region.x}px, ${-region.y}px)`,
+      transform: `translate(${-region.x}px, ${-region.y - geometry.shift}px)`,
       transformOrigin: "top left",
     };
     geometry.width = region.width;
@@ -218,16 +220,22 @@ export async function captureElementRaster(
   return loadRasterImage(ownerDocument, dataUrl, signal);
 }
 
-export function elementCaptureGeometry(
+function elementCaptureGeometry(
   element: HTMLElement,
   captureFullOutput: boolean,
 ): ElementCaptureGeometry {
   const metrics = outputContentMetrics(element);
+  const shift = collapsedTopMargin(element);
   if (captureFullOutput) {
     return {
       width: metrics.width,
       height: metrics.height,
-      style: { maxHeight: "none", overflow: "visible" },
+      shift,
+      style: {
+        maxHeight: "none",
+        overflow: "visible",
+        ...(shift > 0 && { transform: `translate(0px, ${-shift}px)` }),
+      },
     };
   }
   const viewportWidth = Math.max(metrics.bounds.width / metrics.scaleX, 1);
@@ -235,6 +243,7 @@ export function elementCaptureGeometry(
   return {
     width: viewportWidth,
     height: viewportHeight,
+    shift,
     style: {
       width: `${metrics.width}px`,
       height: `${metrics.height}px`,
@@ -247,10 +256,54 @@ export function elementCaptureGeometry(
       left: "0",
       right: "auto",
       bottom: "auto",
-      transform: `translate(${-metrics.scrollLeft}px, ${-metrics.scrollTop}px)`,
+      transform: `translate(${-metrics.scrollLeft}px, ${-metrics.scrollTop - shift}px)`,
       transformOrigin: "top left",
     },
   };
+}
+
+/**
+ * How far the top margins of an element's first descendants reach above it.
+ * On the page they collapse through its top edge, so its content starts at
+ * that edge. The rasterizer renders the element as the root of its own
+ * document, which keeps those margins inside and would shift every pixel of
+ * the image down by this much.
+ */
+function collapsedTopMargin(element: HTMLElement): number {
+  const window = ownerWindow(element.ownerDocument);
+  const bounds = element.getBoundingClientRect();
+  const scale = element.offsetHeight > 0 ? bounds.height / element.offsetHeight : 1;
+  let reach = 0;
+  let current = firstFlowChild(element, window);
+  for (let depth = 0; current && depth < 32; depth += 1) {
+    const offset = (current.getBoundingClientRect().top - bounds.top) / scale + element.scrollTop;
+    const margin = Number.parseFloat(window.getComputedStyle(current).marginTop) || 0;
+    reach = Math.max(reach, margin - offset);
+    current = firstFlowChild(current, window);
+  }
+  return reach;
+}
+
+/** The first child that takes part in block layout, looking through `display: contents`. */
+function firstFlowChild(element: Element, window: Window): Element | null {
+  for (const child of element.children) {
+    const style = window.getComputedStyle(child);
+    if (style.display === "none") {
+      continue;
+    }
+    if (style.display === "contents") {
+      const inner = firstFlowChild(child, window);
+      if (inner) {
+        return inner;
+      }
+      continue;
+    }
+    if (style.position === "absolute" || style.position === "fixed" || style.float !== "none") {
+      continue;
+    }
+    return child;
+  }
+  return null;
 }
 
 export function resolveCaptureBackground(element: Element): string {
@@ -258,16 +311,36 @@ export function resolveCaptureBackground(element: Element): string {
   let current: Element | null = element;
   while (current) {
     const color = window.getComputedStyle(current).backgroundColor;
-    if (color && color !== "transparent" && color !== "rgba(0, 0, 0, 0)") return color;
+    if (color && color !== "transparent" && color !== "rgba(0, 0, 0, 0)") {
+      return color;
+    }
     current = parentElementAcrossShadow(current);
   }
   const darkMode = window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
   return darkMode ? "#111113" : "#ffffff";
 }
 
+/**
+ * Leave out Lens's own surfaces, and images with no source, which draw
+ * nothing. CodeMirror places empty images beside inline widgets, and the
+ * rasterizer would load the page itself for an empty source and fail.
+ */
 export function shouldCaptureNode(node: Node): boolean {
   const ownerDocument = node.ownerDocument;
-  if (!ownerDocument || !(node instanceof ownerWindow(ownerDocument).Element)) return true;
+  if (!ownerDocument) {
+    return true;
+  }
+  if (!isElement(node)) {
+    return true;
+  }
+  if (
+    node.localName === "img" &&
+    node.namespaceURI === "http://www.w3.org/1999/xhtml" &&
+    !node.getAttribute("src") &&
+    !node.getAttribute("srcset")
+  ) {
+    return false;
+  }
   return !node.closest("[data-marimo-lens-ui]");
 }
 
@@ -292,9 +365,13 @@ export function assertCapturableIframes(root: Element): void {
       visit(body);
       return;
     }
-    for (const child of element.children) visit(child);
+    for (const child of element.children) {
+      visit(child);
+    }
     if (element.shadowRoot) {
-      for (const child of element.shadowRoot.children) visit(child);
+      for (const child of element.shadowRoot.children) {
+        visit(child);
+      }
     }
   };
   visit(root);
@@ -340,6 +417,10 @@ async function loadRasterImage(
   });
 }
 
+function isElement(node: Node): node is Element {
+  return node.nodeType === node.ELEMENT_NODE;
+}
+
 function isIFrameElement(element: Element): element is HTMLIFrameElement {
-  return element instanceof ownerWindow(element.ownerDocument).HTMLIFrameElement;
+  return element.localName === "iframe" && element.namespaceURI === "http://www.w3.org/1999/xhtml";
 }

@@ -20,15 +20,8 @@ from pydantic_core import PydanticCustomError
 
 MAX_SELECTIONS = 64
 
-MAX_HISTORY_ENTRIES = 100
-
-MAX_HISTORY_NOTE = 500
-
-MAX_HISTORY_STATEMENT = 240
-
-MAX_HISTORY_DEFINES = 8
-
-MAX_HISTORY_CELL_NAMES = 256
+# The note of a receipt or chat request as browsers show it.
+MAX_SHOWN_NOTE = 500
 
 MAX_CHAT_REQUESTS = 16
 
@@ -98,7 +91,7 @@ def bounded_utf16(value: str, *, maximum: int) -> str:
 
 
 def utf16_prefix(text: str, maximum: int) -> str:
-    """Return ``text``, or its prefix ending in "..." within ``maximum`` UTF-16 units."""
+    """Return `text`, or its prefix ending in "..." within `maximum` UTF-16 units."""
 
     if len(text.encode("utf-16-le")) // 2 <= maximum:
         return text
@@ -114,7 +107,7 @@ def utf16_prefix(text: str, maximum: int) -> str:
 
 
 def utf16_text(value: str, maximum: int) -> str:
-    """Return ``value`` with lone surrogates replaced, cut to ``maximum`` UTF-16 units.
+    """Return `value` with lone surrogates replaced, cut to `maximum` UTF-16 units.
 
     Paths and OS errors on POSIX can carry undecodable bytes as lone
     surrogates, which neither UTF-8 nor the browser accepts.
@@ -135,7 +128,7 @@ def utf16_text(value: str, maximum: int) -> str:
 
 
 def safe_text(value: str, maximum: int) -> str:
-    """Return ``value`` with lone surrogates replaced, cut to ``maximum`` UTF-8 bytes."""
+    """Return `value` with lone surrogates replaced, cut to `maximum` UTF-8 bytes."""
 
     sanitized = "".join(
         "\N{REPLACEMENT CHARACTER}" if 0xD800 <= ord(character) <= 0xDFFF else character
@@ -155,13 +148,13 @@ def safe_text(value: str, maximum: int) -> str:
 
 
 def utcnow() -> str:
-    """Return the current UTC time as ``TimestampText``."""
+    """Return the current UTC time as `TimestampText`."""
 
     return datetime.now(UTC).isoformat()
 
 
 def parse_timestamp(value: str) -> datetime:
-    """Return the instant that a validated ``TimestampText`` names."""
+    """Return the instant that a validated `TimestampText` names."""
 
     return _AWARE_DATETIME_ADAPTER.validate_python(value)
 
@@ -236,6 +229,28 @@ DomSelectorText: TypeAlias = Annotated[
     UnicodeText,
     AfterValidator(nonblank),
     AfterValidator(partial(bounded_utf16, maximum=MAX_DOM_SELECTOR)),
+]
+
+MAX_PART = 128
+
+# The authored identity of a part, from `data-marimo-lens-part`.
+PartIdentity: TypeAlias = Annotated[
+    UnicodeText,
+    AfterValidator(nonblank),
+    AfterValidator(partial(bounded_utf16, maximum=MAX_PART)),
+]
+
+# The authored identity of one logical output of its producing cells, from
+# `data-marimo-lens-output`, under the same bounds as a part identity.
+OutputIdentity: TypeAlias = PartIdentity
+
+MAX_OUTPUT_TEXT = 256
+
+# Text an output shows, which finds the element that shows it.
+OutputText: TypeAlias = Annotated[
+    UnicodeText,
+    AfterValidator(nonblank),
+    AfterValidator(partial(bounded_utf16, maximum=MAX_OUTPUT_TEXT)),
 ]
 
 ErrorText: TypeAlias = Annotated[
@@ -341,6 +356,7 @@ ErrorCode: TypeAlias = Annotated[
 SELECTION_ID_ADAPTER = TypeAdapter(Identifier)
 
 NOTE_ADAPTER = TypeAdapter(NoteText)
+OUTPUT_TEXT_ADAPTER = TypeAdapter(OutputText)
 
 REQUEST_ID_ADAPTER = TypeAdapter(RequestId)
 
@@ -348,7 +364,6 @@ CELL_ID_ADAPTER = TypeAdapter(CellId)
 
 DOM_SELECTOR_ADAPTER = TypeAdapter(DomSelectorText)
 
-REVISION_ADAPTER = TypeAdapter(Revision)
 
 OPTIONAL_ATTENTION_TEXT_ADAPTER = TypeAdapter(OptionalAttentionText)
 

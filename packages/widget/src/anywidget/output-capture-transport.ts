@@ -1,19 +1,27 @@
-import type { OutputCaptureCommand, TransportEnvelope } from "@marimo-lens/protocol";
+import type {
+  OutputCaptureCommand,
+  OutputCaptureFailurePayload,
+  OutputCaptureResponsePayload,
+  TransportEnvelope,
+} from "@marimo-lens/protocol";
 
 import {
   WIDGET_TRANSPORT_VERSION,
   boundedUtf16,
   hasTextContent,
+  OutputCaptureAnnounceEventSchema,
   OutputCaptureImageSchema,
   parseContract,
   parseLensState,
   parseOutputCaptureCommand,
 } from "@marimo-lens/protocol";
+import { is } from "valibot";
 
 import type {
   LensWidgetModel,
   OutputCaptureAsset,
   OutputCaptureHandler,
+  OutputCaptureView,
 } from "@/anywidget/transport";
 
 import { LensProtocolError } from "@/anywidget/error";
@@ -26,55 +34,115 @@ type ActiveCapture = {
   timeout: number;
 };
 
+type Registration = { view: OutputCaptureView; handler: OutputCaptureHandler };
+
+/**
+ * One live view's side of output capture. The view announces its document and
+ * keys while a handler is registered and its page shows, and runs only the
+ * captures the kernel addressed to its `viewId`.
+ *
+ * A reload or a closed tab unloads the page without unmounting the view, and
+ * the kernel outlives it. The view withdraws on `pagehide`, and announces again
+ * when the back-forward cache restores the page. A host can lose the message a
+ * closing page sends, so the view also announces itself when the kernel asks,
+ * and a page that is gone stays silent.
+ */
 export class OutputCaptureTransport {
   readonly #model: LensWidgetModel;
   readonly #window: Window;
+  readonly #viewId: string;
   #active: ActiveCapture | null = null;
-  #handler: OutputCaptureHandler | null = null;
+  #registration: Registration | null = null;
   #captureReady = false;
   #connected = false;
+  #hidden = false;
 
   constructor(model: LensWidgetModel, ownerWindow: Window) {
     this.#model = model;
     this.#window = ownerWindow;
+    this.#viewId = ownerWindow.crypto.getRandomValues(new Uint32Array(4)).join("-");
   }
 
   connect(): void {
-    if (this.#connected) return;
+    if (this.#connected) {
+      return;
+    }
     this.#connected = true;
-    if (this.#handler) this.#publishReadiness(true);
+    this.#window.addEventListener("pagehide", this.#pageHidden);
+    this.#window.addEventListener("pageshow", this.#pageShown);
+    if (this.#registration) {
+      this.#publishReadiness(true);
+    }
   }
 
   disconnect(): void {
+    this.#window.removeEventListener("pagehide", this.#pageHidden);
+    this.#window.removeEventListener("pageshow", this.#pageShown);
     this.#abortActive("Lens output capture disconnected");
     this.#publishReadiness(false);
     this.#connected = false;
-    this.#handler = null;
+    this.#hidden = false;
+    this.#registration = null;
   }
 
-  register(handler: OutputCaptureHandler): () => void {
-    if (this.#handler) {
+  readonly #pageHidden = (): void => {
+    if (!this.#connected || this.#hidden) {
+      return;
+    }
+    this.#hidden = true;
+    this.#abortActive("The page showing Lens closed");
+    this.#publishReadiness(false);
+  };
+
+  readonly #pageShown = (): void => {
+    if (!this.#connected || !this.#hidden) {
+      return;
+    }
+    this.#hidden = false;
+    if (this.#registration) {
+      this.#publishReadiness(true);
+    }
+  };
+
+  register(view: OutputCaptureView, handler: OutputCaptureHandler): () => void {
+    if (this.#registration) {
       throw new LensProtocolError(
         "capture_handler_conflict",
         "Lens already has an active output capture handler",
       );
     }
-    this.#handler = handler;
+    const registration: Registration = { view, handler };
+    this.#registration = registration;
     this.#publishReadiness(true);
     return () => {
-      if (this.#handler !== handler) return;
-      this.#handler = null;
+      if (this.#registration !== registration) {
+        return;
+      }
+      this.#registration = null;
       this.#abortActive("Lens output capture view was released");
       this.#publishReadiness(false);
     };
   }
 
-  accept(message: TransportEnvelope, buffers: readonly DataView[] = []): boolean {
-    if (message.protocol !== "marimo-lens.command") return false;
+  accept(message: TransportEnvelope, buffers: ReadonlyArray<DataView> = []): boolean {
+    if (is(OutputCaptureAnnounceEventSchema, message)) {
+      if (this.#captureReady) {
+        this.#sendReadiness(true);
+      }
+      return true;
+    }
+    if (message.protocol !== "marimo-lens.command") {
+      return false;
+    }
     let command: OutputCaptureCommand;
     try {
       command = parseOutputCaptureCommand(message);
     } catch {
+      return true;
+    }
+    // Another view captures a command addressed to it, so this view neither
+    // rasterizes nor replies.
+    if (!this.#captureReady || command.payload.viewId !== this.#viewId) {
       return true;
     }
     if (buffers.length !== 0) {
@@ -90,13 +158,8 @@ export class OutputCaptureTransport {
   }
 
   async #capture(command: OutputCaptureCommand): Promise<void> {
-    const handler = this.#handler;
+    const handler = this.#registration?.handler;
     if (!handler) {
-      this.#replyFailure(
-        command,
-        "browser_unavailable",
-        "No displayed Lens can capture notebook output",
-      );
       return;
     }
     this.#abortActive("Output capture was superseded by a newer request");
@@ -118,28 +181,38 @@ export class OutputCaptureTransport {
 
     try {
       const asset = await abortable(handler(command, controller.signal), controller.signal);
-      if (this.#active !== active) return;
+      if (this.#active !== active) {
+        return;
+      }
       this.#replySuccess(command, validateAsset(command, asset));
     } catch (error) {
-      if (this.#active !== active) return;
+      if (this.#active !== active) {
+        return;
+      }
       const cause = error instanceof Error ? error : new Error(String(error));
       const failure = captureFailure(cause, controller.signal);
       this.#replyFailure(command, failure.code, failure.message);
     } finally {
       this.#window.clearTimeout(active.timeout);
-      if (this.#active === active) this.#active = null;
+      if (this.#active === active) {
+        this.#active = null;
+      }
     }
   }
 
   #replySuccess(command: OutputCaptureCommand, asset: OutputCaptureAsset): void {
-    this.#model.send(
+    void this.#model.send(
       {
         protocol: "marimo-lens.response",
         version: WIDGET_TRANSPORT_VERSION,
         requestId: command.requestId,
         ok: true,
         revision: this.#currentRevision(),
-        payload: { outputCellId: command.payload.outputCellId, image: asset.image },
+        payload: {
+          viewId: this.#viewId,
+          outputCellId: command.payload.outputCellId,
+          image: asset.image,
+        } satisfies OutputCaptureResponsePayload,
       },
       undefined,
       [exactBytes(asset.bytes).buffer],
@@ -149,14 +222,17 @@ export class OutputCaptureTransport {
   #replyFailure(command: OutputCaptureCommand, code: string, message: string): void {
     const errorCode = boundedUtf16(code, 128);
     const errorMessage = boundedUtf16(message, 500);
-    this.#model.send(
+    void this.#model.send(
       {
         protocol: "marimo-lens.response",
         version: WIDGET_TRANSPORT_VERSION,
         requestId: command.requestId,
         ok: false,
         revision: this.#currentRevision(),
-        payload: { outputCellId: command.payload.outputCellId },
+        payload: {
+          viewId: this.#viewId,
+          outputCellId: command.payload.outputCellId,
+        } satisfies OutputCaptureFailurePayload,
         error: {
           code: hasTextContent(errorCode) ? errorCode : "capture_failed",
           message: hasTextContent(errorMessage) ? errorMessage : "Output capture failed",
@@ -169,7 +245,9 @@ export class OutputCaptureTransport {
 
   #abortActive(message: string): void {
     const active = this.#active;
-    if (!active) return;
+    if (!active) {
+      return;
+    }
     this.#active = null;
     this.#window.clearTimeout(active.timeout);
     active.controller.abort(new LensProtocolError("capture_failed", message));
@@ -180,21 +258,36 @@ export class OutputCaptureTransport {
   }
 
   #publishReadiness(ready: boolean): void {
-    if (!this.#connected || this.#captureReady === ready) return;
+    if (this.#connected && this.#captureReady !== ready && !(ready && this.#hidden)) {
+      this.#sendReadiness(ready);
+    }
+  }
+
+  #sendReadiness(ready: boolean): void {
+    const registration = this.#registration;
     try {
-      this.#model.send(
-        {
-          protocol: "marimo-lens.event",
-          version: WIDGET_TRANSPORT_VERSION,
-          type: ready ? "output.capture.ready" : "output.capture.unready",
-          payload: {},
-        },
+      void this.#model.send(
+        ready && registration
+          ? {
+              protocol: "marimo-lens.event",
+              version: WIDGET_TRANSPORT_VERSION,
+              type: "output.capture.ready",
+              payload: { ...registration.view(), viewId: this.#viewId },
+            }
+          : {
+              protocol: "marimo-lens.event",
+              version: WIDGET_TRANSPORT_VERSION,
+              type: "output.capture.unready",
+              payload: { viewId: this.#viewId },
+            },
         undefined,
         [],
       );
       this.#captureReady = ready;
     } catch {
-      if (!ready) this.#captureReady = false;
+      if (!ready) {
+        this.#captureReady = false;
+      }
     }
   }
 }
@@ -228,7 +321,9 @@ function captureFailure(error: Error, signal: AbortSignal): CaptureFailure {
 }
 
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(signal.reason);
+  if (signal.aborted) {
+    return Promise.reject(signal.reason);
+  }
   return new Promise((resolve, reject) => {
     const abort = () => reject(signal.reason);
     signal.addEventListener("abort", abort, { once: true });
@@ -237,7 +332,7 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
         signal.removeEventListener("abort", abort);
         resolve(value);
       },
-      (error) => {
+      (error: unknown) => {
         signal.removeEventListener("abort", abort);
         reject(error);
       },

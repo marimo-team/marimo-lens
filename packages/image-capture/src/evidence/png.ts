@@ -1,8 +1,10 @@
-import { ownerError, ownerWindow, throwIfCaptureAborted, type OwnerWindow } from "./owner-realm";
+import type { OwnerWindow } from "./owner-realm";
 
-export const MAX_CAPTURE_EDGE = 2_048;
+import { ownerError, ownerWindow, throwIfCaptureAborted } from "./owner-realm";
+
+export const MAX_CAPTURE_EDGE = 2048;
 const MAX_AREA = 4_000_000;
-const MAX_BYTES = 8 * 1_024 * 1_024;
+const MAX_BYTES = 8 * 1024 * 1024;
 const MIN_ENCODED_EDGE = 512;
 
 export type EncodedPng = {
@@ -59,7 +61,9 @@ export async function encodePng(
     resized.width = Math.max(1, Math.floor(canvas.width * 0.82));
     resized.height = Math.max(1, Math.floor(canvas.height * 0.82));
     const context = resized.getContext("2d");
-    if (!context) throw ownerError(ownerDocument, "Canvas rendering is unavailable");
+    if (!context) {
+      throw ownerError(ownerDocument, "Canvas rendering is unavailable");
+    }
     context.drawImage(canvas, 0, 0, resized.width, resized.height);
     canvas = resized;
   }
@@ -68,8 +72,11 @@ export async function encodePng(
 function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(ownerError(canvas.ownerDocument, "Captured image could not be encoded"));
+      if (blob) {
+        resolve(blob);
+      } else {
+        reject(ownerError(canvas.ownerDocument, "Captured image could not be encoded"));
+      }
     }, "image/png");
   });
 }

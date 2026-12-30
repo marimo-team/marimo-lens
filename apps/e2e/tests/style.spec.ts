@@ -1,9 +1,12 @@
+import type { Page } from "@playwright/test";
+
 import { expect } from "@playwright/test";
 
 import {
+  applySettings,
   editNote,
   expectInsideViewport,
-  runAction,
+  rowAction,
   screenshot,
   selectOutput,
   test,
@@ -20,7 +23,9 @@ test("reduced motion preserves control geometry while pressed", async ({ page })
   });
   const control = page.getByRole("button", { name: "Done", exact: true });
   const resting = await control.boundingBox();
-  if (!resting) throw new Error("Selection control is unavailable");
+  if (!resting) {
+    throw new Error("Selection control is unavailable");
+  }
   await page.mouse.move(resting.x + resting.width / 2, resting.y + resting.height / 2);
   await page.mouse.down();
   try {
@@ -36,8 +41,13 @@ test("reduced motion preserves control geometry while pressed", async ({ page })
   }
 });
 
-test("render-error notices follow live theme changes", async ({ page, browserErrors }) => {
-  await page.getByRole("combobox", { name: "Target mode" }).selectOption("Invalid selector");
+test("render-error notices follow live theme changes", async ({
+  page,
+  browserErrors,
+  kernel,
+  notebook,
+}) => {
+  await applySettings(kernel, notebook, 'dom_selector = "["');
   const error = page.getByRole("alert").filter({ hasText: "Lens dom_selector is invalid" });
   await expect(error).toBeVisible();
   await expect.poll(() => browserErrors.length).toBeGreaterThan(0);
@@ -55,22 +65,31 @@ test("render-error notices follow live theme changes", async ({ page, browserErr
 test.describe("touch controls", () => {
   test.use({ hasTouch: true });
 
-  test("collapsed, clear, and reopen controls retain usable touch targets", async ({ page }) => {
+  test("collapsed, remove, and reopen controls retain usable touch targets", async ({
+    kernel,
+    page,
+  }) => {
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
     await page.getByRole("button", { name: "Collapse Lens" }).click();
     const collapsed = page.getByRole("button", { name: "Expand Lens", exact: true });
     expect((await collapsed.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await collapsed.click();
     await selectOutput(page, "point", "S1", "Check this month");
-    await page.getByRole("button", { name: "Requests, 1 open, 0 in history" }).click();
-    const clear = page.getByRole("button", { name: "Clear selections", exact: true });
-    await expect(clear).toBeVisible();
-    expect((await clear.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-    await page.getByRole("button", { name: "Close requests" }).click();
-    await runAction(page, "Resolve");
-    await page.getByRole("button", { name: "Requests, 0 open, 1 in history" }).click();
-    await page.getByRole("tab", { name: /History/ }).click();
-    const reopen = page.getByRole("button", { name: "Reopen S1", exact: true });
+    await selectOutput(page, "point", "S2", "Check the next month");
+    await page.getByRole("button", { name: "Requests, 2 open" }).click();
+    await settledSheet(page);
+    const remove = page.getByRole("button", { name: "Remove S2", exact: true });
+    await expect(remove).toBeVisible();
+    expect((await remove.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await page.getByRole("button", { name: "Requests, 2 open" }).click();
+    await kernel.resolve();
+    await page.getByRole("button", { name: "Requests, 2 replied" }).click();
+    await settledSheet(page);
+    const done = rowAction(page, "S1", "Mark read");
+    expect((await done.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await done.click();
+    await page.getByRole("tab", { name: "Earlier" }).click();
+    const reopen = rowAction(page, "S1", "Reopen");
     await expect(reopen).toBeVisible();
     expect((await reopen.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   });
@@ -79,21 +98,17 @@ test.describe("touch controls", () => {
 test("current and inactive selection rows retain visible keyboard focus", async ({ page }) => {
   await selectOutput(page, "point", "S1", "First month");
   await selectOutput(page, "point", "S2", "Second month");
-  await page.getByRole("button", { name: "Requests, 2 open, 0 in history" }).click();
-  const current = page.locator("[data-marimo-lens-selection-summary][aria-current=true]");
-  const label = current.locator("span").first();
-  const resting = await label.evaluate((element) => getComputedStyle(element).backgroundColor);
-  await page.keyboard.press("ArrowUp");
-  const inactive = page.locator("[data-marimo-lens-selection-summary]:not([aria-current])");
-  await expect(inactive).toBeFocused();
-  const focused = await inactive
-    .locator("span")
-    .first()
-    .evaluate((element) => getComputedStyle(element).backgroundColor);
-  await page.keyboard.press("ArrowDown");
+  await page.getByRole("button", { name: "Requests, 2 open" }).click();
+  // Now lists the newest selection first, so S1 sits below the current S2.
+  const current = page.getByRole("button", { name: /^Current selection S2,/ });
   await expect(current).toBeFocused();
-  await expect(label).toHaveCSS("background-color", focused);
-  expect(focused).not.toBe(resting);
+  await page.keyboard.press("ArrowDown");
+  const inactive = page.getByRole("button", { name: /^Show selection S1,/ });
+  await expect(inactive).toBeFocused();
+  await expect(inactive).not.toHaveCSS("outline-style", "none");
+  await page.keyboard.press("ArrowUp");
+  await expect(current).toBeFocused();
+  await expect(current).not.toHaveCSS("outline-style", "none");
 });
 
 test("dark collapsed controls retain their palette without native host tokens", async ({
@@ -120,7 +135,9 @@ test("dark collapsed controls retain their palette without native host tokens", 
   await page.getByRole("button", { name: "Collapse Lens" }).click();
   const tab = page.getByRole("button", { name: "Expand Lens", exact: true });
   for (const hovered of [false, true]) {
-    if (hovered) await tab.hover();
+    if (hovered) {
+      await tab.hover();
+    }
     const channels = await tab.evaluate(async (element) => {
       await Promise.all(
         element.getAnimations({ subtree: true }).map((animation) => animation.finished),
@@ -162,19 +179,28 @@ test("selection borders and the collapsed dock follow forced colors", async ({ p
 });
 
 test("long attention notices scroll inside and outside the requests sheet", async ({
+  kernel,
   page,
 }, testInfo) => {
   await selectOutput(page, "point", "S1", "Inspect progress");
-  await runAction(page, "Start multiline activity");
+  await kernel.inspect(`_current.brief("S1")`);
   await page.getByRole("checkbox", { name: "Show revenue" }).uncheck();
-  await page.setViewportSize({ width: 390, height: 400 });
   const notice = page.locator("[data-marimo-lens-target-attention-notice]");
-  await expect(notice).toBeVisible();
+  // The working state moves here from beside its output once the output is gone.
+  await expect(notice).toContainText("Working");
+  await page.setViewportSize({ width: 390, height: 400 });
+  await kernel.inspect(
+    `_current.reveal(_current.requests[0], duration_ms=300_000, message="\\n".join(f"Step {i}" for i in range(1, 31)))`,
+  );
+  await expect(notice).toContainText("Step 30");
   for (const open of [false, true]) {
-    if (open) await page.getByRole("button", { name: "Requests, 1 open, 0 in history" }).click();
+    if (open) {
+      await page.getByRole("button", { name: "Requests, 1 open" }).click();
+    }
     const scroll = page.locator(
       open ? "[data-marimo-lens-sheet-notice]" : "[data-marimo-lens-dock-panel]",
     );
+    await expect(scroll.locator(notice)).toBeVisible();
     await expectInsideViewport(page, scroll);
     expect(await scroll.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
       true,
@@ -189,13 +215,12 @@ test("long attention notices scroll inside and outside the requests sheet", asyn
 test("busy point and region markers dim consistently during note saves", async ({ page }) => {
   await selectOutput(page, "point", "S1", "Check this month");
   await selectOutput(page, "region", "S2", "Check the quarter");
-  const opacities: number[] = [];
+  const opacities: Array<number> = [];
   for (const label of ["S1", "S2"]) {
-    await page.getByRole("button", { name: "Requests, 2 open, 0 in history" }).click();
     const editor = await editNote(page, label);
     await editor.getByRole("textbox").fill(`Updated ${label}`);
     // Hold the command before it reaches Python so the actual pending UI stays visible.
-    let release = () => {};
+    let release!: () => void;
     const pending = new Promise<void>((resolve) => {
       release = resolve;
     });
@@ -228,5 +253,14 @@ test("busy point and region markers dim consistently during note saves", async (
     }
     await expect(editor).toBeHidden();
   }
-  expect(opacities[1]).toBeCloseTo(opacities[0]!);
+  expect(opacities[1]).toBeCloseTo(opacities[0]);
 });
+
+/** Wait until the requests sheet has finished rising in, so it is measured at rest. */
+async function settledSheet(page: Page) {
+  await page.getByRole("region", { name: "Requests", exact: true }).evaluate(async (sheet) => {
+    await Promise.all(
+      sheet.getAnimations({ subtree: true }).map((animation) => animation.finished),
+    );
+  });
+}

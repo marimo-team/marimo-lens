@@ -1,4 +1,6 @@
-import { useLayoutEffect, useReducer, useState, type CSSProperties, type RefObject } from "react";
+import type { CSSProperties, RefObject } from "react";
+
+import { useLayoutEffect, useReducer, useState } from "react";
 
 import { useNotebookDom } from "@/notebook/notebook-dom-context";
 
@@ -51,14 +53,20 @@ export function useAnchoredSurface({
   const hasAnchor = anchor !== null;
 
   useLayoutEffect(() => {
-    if (!open) return undefined;
-    if (!hasAnchor) refresh();
+    if (!open) {
+      return undefined;
+    }
+    if (!hasAnchor) {
+      refresh();
+    }
     return dom.subscribeLayout(refresh);
   }, [dom, hasAnchor, open]);
 
   useLayoutEffect(() => {
     const surface = surfaceRef?.current;
-    if (!open || !surface) return undefined;
+    if (!open || !surface) {
+      return undefined;
+    }
     const measure = () => setMeasuredHeight(surface.getBoundingClientRect().height);
     measure();
     const observer = new ownerWindow.ResizeObserver(measure);

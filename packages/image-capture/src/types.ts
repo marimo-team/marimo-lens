@@ -1,4 +1,4 @@
-import type { AvailableSnapshot, SelectionSnapshot } from "@marimo-lens/protocol";
+import type { AvailableSnapshot, SelectionAnchor, SelectionSnapshot } from "@marimo-lens/protocol";
 
 export type CapturedSnapshot = {
   metadata: AvailableSnapshot;
@@ -11,3 +11,15 @@ export type CaptureResult =
       status: "failed";
       snapshot: Extract<SelectionSnapshot, { status: "failed" }>;
     };
+
+/** The label and color a capture draws its mark in, its author's. */
+export type Marker = {
+  label: string;
+  color: string;
+};
+
+/** A mark to draw on a cell-output capture, in fractions of the output. */
+export type OutputMark = {
+  anchor: SelectionAnchor;
+  marker: Marker;
+};

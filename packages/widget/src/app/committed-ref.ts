@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import type { RefObject } from "react";
+
+import { useLayoutEffect, useRef } from "react";
 
 export function useLatestCommitted<T>(value: T): RefObject<T> {
   const ref = useRef(value);

@@ -22,6 +22,16 @@
   z-index: var(--marimo-lens-z-index, 60) !important;
 }
 
+/* A receipt host sits in the page's flow below its output or DOM target, so it
+   scrolls, reflows, and takes its own space instead of floating over the page. */
+:host([data-marimo-lens-receipt-host]) {
+  display: block !important;
+  position: relative !important;
+  z-index: auto !important;
+  inset: auto !important;
+  pointer-events: auto !important;
+}
+
 /* The host reset overrides page utilities, so print hiding lives here. */
 @media print {
   :host {
@@ -35,9 +45,12 @@
   box-sizing: border-box;
 }
 
-/* Dock placement is painted imperatively between React renders. */
+/* Dock placement is painted imperatively between React renders. The sheet
+   keeps one width, centered on the dock and clamped to the viewport, and its
+   edge on the dock's side stays put, so it grows only away from the dock.
+   A narrow viewport leaves space for the selected output. */
 [data-marimo-lens-dock] > [data-marimo-lens-dock-panel] {
-  --ml-panel-width: min(480px, calc(var(--ml-dock-viewport-width, 100vw) - 24px));
+  --ml-panel-width: min(352px, calc(var(--ml-dock-viewport-width, 100vw) - 24px));
   position: absolute;
   top: auto;
   right: auto;
@@ -54,17 +67,58 @@
   transform: none;
 }
 
-[data-marimo-lens-dock-panel][data-content="selections"] {
-  --ml-panel-width: min(368px, calc(var(--ml-dock-viewport-width, 100vw) - 24px));
-}
-
 [data-marimo-lens-dock][data-placement="below"] > [data-marimo-lens-dock-panel] {
+  --ml-sheet-shift: -4px;
+  --ml-sheet-origin: top center;
   top: calc(100% + 8px);
   bottom: auto;
 }
 
-[data-marimo-lens-dock][data-panel-overlay="true"] > [data-marimo-lens-dock-panel] {
-  top: var(--ml-dock-panel-top);
-  bottom: auto;
-  max-height: min(520px, var(--ml-dock-panel-height));
+/* A notice is as wide as its words, on the dock's side of the panel. */
+[data-marimo-lens-dock] > [data-marimo-lens-dock-panel][data-content="notice"] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/* A long notice keeps its height, so the panel scrolls it. */
+[data-marimo-lens-dock] > [data-marimo-lens-dock-panel][data-content="notice"] > * {
+  flex-shrink: 0;
+}
+
+[data-marimo-lens-dock][data-side="left"] > [data-marimo-lens-dock-panel][data-content="notice"] {
+  align-items: flex-start;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-marimo-lens-request-row]:has(button[data-marimo-lens-row-target]):not(
+      :hover,
+      :has(:focus-visible, [aria-expanded="true"])
+    ) {
+    [data-marimo-lens-row-image],
+    [data-marimo-lens-row-action] > button {
+      opacity: 0;
+    }
+
+    [data-marimo-lens-row-action]::after {
+      content: "";
+      position: absolute;
+      right: 12px;
+      top: 12px;
+      width: 7px;
+      height: 7px;
+      border: solid currentColor;
+      border-width: 1.5px 1.5px 0 0;
+      transform: rotate(45deg);
+      opacity: 0.45;
+      pointer-events: none;
+    }
+  }
+}
+
+@media (max-width: 640px) and (min-height: 500px) {
+  [data-marimo-lens-dock] > [data-marimo-lens-dock-panel][data-content="requests"] {
+    max-height: min(38dvh, var(--ml-dock-space));
+  }
 }

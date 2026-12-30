@@ -5,55 +5,58 @@ import type {
   CommandType,
   ImageAction,
   LensResponse,
+  RelatedRequests,
   Selection,
-  SelectionResolvedEvent,
-  StoredSnapshot,
   TransportEnvelope,
   TransportValue,
 } from "@marimo-lens/protocol";
 
 import {
   ClientCommandSchema,
-  HistoryImageResponsePayloadSchema,
-  SnapshotResponsePayloadSchema,
+  ImageResponsePayloadSchema,
+  RelatedResponsePayloadSchema,
   WIDGET_TRANSPORT_VERSION,
-  parseAttentionEvent,
   parseContract,
+  parseAttentionEvent,
   parseLensResponse,
-  parseSelectionResolvedEvent,
   parseTransportEnvelope,
 } from "@marimo-lens/protocol";
 
-import type { LensWidgetModel, OutputCaptureHandler } from "@/anywidget/transport";
+import type { LensProtocol } from "@/anywidget/lens-protocol";
+import type {
+  LensWidgetModel,
+  OutputCaptureHandler,
+  OutputCaptureView,
+} from "@/anywidget/transport";
 
 import { LensProtocolError } from "@/anywidget/error";
 import { exactBytes, OutputCaptureTransport } from "@/anywidget/output-capture-transport";
 
 export { LensProtocolError };
 
-const REQUEST_TIMEOUT_MS = 20_000;
+/** How long a read waits. A change has no deadline, since a busy kernel still applies it. */
+const READ_TIMEOUT_MS = 20_000;
+/** How long a change goes unanswered before the view says it waits. */
+const WAITING_AFTER_MS = 2000;
 
-export type SnapshotAsset = {
-  snapshot: StoredSnapshot;
-  bytes: Uint8Array<ArrayBuffer>;
-};
-
-type Reply = { response: LensResponse; buffers: DataView[] };
+type Reply = { response: LensResponse; buffers: Array<DataView> };
 
 type PendingRequest = {
   command: ClientCommand;
   resolve: (reply: Reply) => void;
   reject: (error: Error) => void;
-  timeout: number;
+  timer: number;
 };
 
-export class LensProtocolClient {
+export class LensProtocolClient implements LensProtocol {
   readonly #model: LensWidgetModel;
   readonly #window: Window;
   readonly #pending = new Map<string, PendingRequest>();
-  readonly #resolvedListeners = new Set<(event: SelectionResolvedEvent) => void>();
   readonly #attentionListeners = new Set<(event: AttentionEvent) => void>();
   readonly #captures: OutputCaptureTransport;
+  /** The changes the kernel has left unanswered for a while. */
+  readonly #unanswered = new Set<string>();
+  readonly #waitingListeners = new Set<() => void>();
   #started = false;
 
   constructor(model: LensWidgetModel, ownerWindow: Window) {
@@ -63,7 +66,9 @@ export class LensProtocolClient {
   }
 
   start(): void {
-    if (this.#started) return;
+    if (this.#started) {
+      return;
+    }
     this.#model.on("msg:custom", this.#handleMessage);
     this.#started = true;
     this.#captures.connect();
@@ -71,31 +76,33 @@ export class LensProtocolClient {
 
   dispose(): void {
     this.#captures.disconnect();
-    if (this.#started) this.#model.off("msg:custom", this.#handleMessage);
+    if (this.#started) {
+      this.#model.off("msg:custom", this.#handleMessage);
+    }
     this.#started = false;
-    for (const pending of this.#pending.values()) {
-      this.#window.clearTimeout(pending.timeout);
-      pending.reject(
+    for (const requestId of this.#pending.keys()) {
+      this.#take(requestId)?.reject(
         new LensProtocolError("client_disposed", "Lens closed before the request completed"),
       );
     }
-    this.#pending.clear();
-    this.#resolvedListeners.clear();
     this.#attentionListeners.clear();
   }
 
-  onSelectionResolved(listener: (event: SelectionResolvedEvent) => void): () => void {
-    this.#resolvedListeners.add(listener);
-    return () => this.#resolvedListeners.delete(listener);
-  }
+  readonly waiting = {
+    subscribe: (listener: () => void): (() => void) => {
+      this.#waitingListeners.add(listener);
+      return () => this.#waitingListeners.delete(listener);
+    },
+    get: (): boolean => this.#unanswered.size > 0,
+  };
 
   onAttention(listener: (event: AttentionEvent) => void): () => void {
     this.#attentionListeners.add(listener);
     return () => this.#attentionListeners.delete(listener);
   }
 
-  onOutputCapture(handler: OutputCaptureHandler): () => void {
-    return this.#captures.register(handler);
+  onOutputCapture(view: OutputCaptureView, handler: OutputCaptureHandler): () => void {
+    return this.#captures.register(view, handler);
   }
 
   putSelection(
@@ -106,9 +113,30 @@ export class LensProtocolClient {
   ): Promise<LensResponse> {
     return this.#mutate(
       "selection.put",
-      { selection, imageAction, expectedRevision },
+      { selection, imageAction, expectedRevision, commit: false },
       bytes ? [exactBytes(bytes).buffer] : [],
     );
+  }
+
+  createSelection(
+    selection: Selection,
+    expectedRevision: number,
+    bytes?: Uint8Array,
+  ): Promise<LensResponse> {
+    return this.#mutate(
+      "selection.put",
+      { selection, imageAction: bytes ? "replace" : "clear", expectedRevision, commit: true },
+      bytes ? [exactBytes(bytes).buffer] : [],
+    );
+  }
+
+  saveNote(selection: Selection, expectedRevision: number): Promise<LensResponse> {
+    return this.#mutate("selection.put", {
+      selection,
+      imageAction: "preserve",
+      expectedRevision,
+      commit: true,
+    });
   }
 
   activateSelection(selectionId: string, expectedRevision: number): Promise<LensResponse> {
@@ -119,59 +147,74 @@ export class LensProtocolClient {
     return this.#mutate("selection.delete", { selectionId, expectedRevision });
   }
 
+  acknowledgeMark(selectionId: string, expectedRevision: number): Promise<LensResponse> {
+    return this.#mutate("selection.acknowledge", { selectionId, expectedRevision });
+  }
+
   reopenSelection(payload: CommandPayload<"selection.reopen">): Promise<LensResponse> {
     return this.#mutate("selection.reopen", payload);
   }
 
-  clearSelections(expectedRevision: number): Promise<LensResponse> {
-    return this.#mutate("selections.clear", { expectedRevision });
-  }
-
-  refreshHistory(): Promise<LensResponse> {
-    return this.#mutate("history.refresh", {});
-  }
-
   /** Read the annotated PNG that the notebook's record keeps for a resolved selection. */
-  async getHistoryImage(sha256: string): Promise<Uint8Array<ArrayBuffer>> {
-    const { response, buffers } = await this.#send("history.image", { sha256 });
+  async getImage(sha256: string): Promise<Uint8Array<ArrayBuffer>> {
+    const { response, buffers } = await this.#send("image.get", { sha256 }, [], READ_TIMEOUT_MS);
     const payload = parseReply(() =>
-      parseContract(HistoryImageResponsePayloadSchema, response.payload, "History image response"),
+      parseContract(ImageResponsePayloadSchema, response.payload, "Image response"),
     );
     if (payload.sha256 !== sha256) {
       throw new LensProtocolError(
         "invalid_response",
-        "History image response must identify the requested image",
+        "Image response must identify the requested image",
       );
     }
     return exactBytes(buffers[0]);
   }
 
-  async getSnapshot(selectionId: string): Promise<SnapshotAsset> {
-    const { response, buffers } = await this.#send("snapshot.get", { selectionId });
-    const payload = parseReply(() =>
-      parseContract(SnapshotResponsePayloadSchema, response.payload, "Snapshot response"),
+  /** Read the earlier requests related to an open selection request, which no trait carries. */
+  async getRelated(selectionId: string): Promise<RelatedRequests> {
+    const { response } = await this.#send("related.get", { selectionId }, [], READ_TIMEOUT_MS);
+    const { related } = parseReply(() =>
+      parseContract(RelatedResponsePayloadSchema, response.payload, "Related requests response"),
     );
-    if (payload.selectionId !== selectionId || payload.snapshot.id !== `image:${selectionId}`) {
+    if (related.selectionId !== selectionId) {
       throw new LensProtocolError(
         "invalid_response",
-        "Snapshot response must identify the requested selection",
+        "Related requests response must identify the requested selection",
       );
     }
-    return { snapshot: payload.snapshot, bytes: exactBytes(buffers[0]) };
+    return related;
+  }
+
+  readRequest(opening: string): Promise<LensResponse> {
+    return this.#mutate("request.read", { opening });
+  }
+
+  setStanding(payload: CommandPayload<"standing.set">): Promise<LensResponse> {
+    return this.#mutate("standing.set", payload);
+  }
+
+  stopRecord(): Promise<LensResponse> {
+    return this.#mutate("record.stop", {});
   }
 
   #mutate<TType extends CommandType>(
     type: TType,
     payload: CommandPayload<TType>,
-    buffers: ArrayBuffer[] = [],
+    buffers: Array<ArrayBuffer> = [],
   ): Promise<LensResponse> {
     return this.#send(type, payload, buffers).then(({ response }) => response);
   }
 
+  /**
+   * Send one command and wait for its reply. A read gives up after
+   * `deadline`. A change waits until the kernel answers or the host fails to
+   * deliver it, since a deadline could not say whether it applies later.
+   */
   #send<TType extends CommandType>(
     type: TType,
     payload: CommandPayload<TType>,
-    buffers: ArrayBuffer[] = [],
+    buffers: Array<ArrayBuffer> = [],
+    deadline?: number,
   ): Promise<Reply> {
     if (!this.#started) {
       return Promise.reject(
@@ -198,22 +241,27 @@ export class LensProtocolClient {
     }
 
     return new Promise<Reply>((resolve, reject) => {
-      const timeout = this.#window.setTimeout(() => {
-        this.#pending.delete(requestId);
-        reject(
-          new LensProtocolError(
-            "timeout",
-            "Lens did not respond. Check the notebook connection, then try again.",
-          ),
+      const timer = this.#window.setTimeout(() => {
+        if (deadline === undefined) {
+          this.#unanswered.add(requestId);
+          this.#publishWaiting();
+          return;
+        }
+        this.#take(requestId)?.reject(
+          new LensProtocolError("timeout", "The kernel did not respond. Try again."),
         );
-      }, REQUEST_TIMEOUT_MS);
-      this.#pending.set(requestId, { command, resolve, reject, timeout });
+      }, deadline ?? WAITING_AFTER_MS);
+      this.#pending.set(requestId, { command, resolve, reject, timer });
+      const undelivered = () =>
+        this.#take(requestId)?.reject(
+          new LensProtocolError("undelivered", "Lens could not reach the kernel. Try again."),
+        );
       try {
-        this.#model.send(command, undefined, buffers);
-      } catch (error) {
-        this.#window.clearTimeout(timeout);
-        this.#pending.delete(requestId);
-        reject(error instanceof Error ? error : new Error(String(error)));
+        // marimo's model answers with a promise that rejects when the server
+        // did not take the message. Other hosts return nothing.
+        void Promise.resolve(this.#model.send(command, undefined, buffers)).catch(undelivered);
+      } catch {
+        undelivered();
       }
     }).then((reply) => {
       if (!reply.response.ok) {
@@ -227,38 +275,63 @@ export class LensProtocolClient {
     });
   }
 
-  readonly #handleMessage = (message: TransportValue, buffers: DataView[] = []): void => {
+  readonly #handleMessage = (message: TransportValue, buffers: Array<DataView> = []): void => {
     const envelope = parseTransportEnvelope(message);
-    if (!envelope) return;
+    if (!envelope) {
+      return;
+    }
     switch (envelope.protocol) {
       case "marimo-lens.command":
         this.#captures.accept(envelope, buffers);
         return;
       case "marimo-lens.event":
-        this.#acceptEvent(envelope, buffers);
+        if (!this.#captures.accept(envelope, buffers)) {
+          this.#acceptEvent(envelope, buffers);
+        }
         return;
       case "marimo-lens.response":
         this.#acceptResponse(envelope, buffers);
+        return;
+      default:
+        return;
     }
   };
 
-  #acceptEvent(message: TransportEnvelope, buffers: readonly DataView[]): void {
-    if (buffers.length !== 0) return;
-    if (message.type === "selection.resolved") {
-      const event = tryParse(() => parseSelectionResolvedEvent(message));
-      if (event) dispatch(this.#resolvedListeners, event);
-    } else {
-      const event = tryParse(() => parseAttentionEvent(message));
-      if (event) dispatch(this.#attentionListeners, event);
+  #acceptEvent(message: TransportEnvelope, buffers: ReadonlyArray<DataView>): void {
+    if (buffers.length !== 0) {
+      return;
+    }
+    const event = tryParse(() => parseAttentionEvent(message));
+    if (event) {
+      dispatch(this.#attentionListeners, event);
     }
   }
 
-  #acceptResponse(message: TransportEnvelope, buffers: DataView[]): void {
-    const requestId = message.requestId;
-    const pending = requestId === undefined ? undefined : this.#pending.get(requestId);
-    if (!pending) return;
-    this.#window.clearTimeout(pending.timeout);
-    this.#pending.delete(pending.command.requestId);
+  /** End the wait for `requestId` and return it, or undefined when it already ended. */
+  #take(requestId: string): PendingRequest | undefined {
+    const pending = this.#pending.get(requestId);
+    if (!pending) {
+      return undefined;
+    }
+    this.#window.clearTimeout(pending.timer);
+    this.#pending.delete(requestId);
+    if (this.#unanswered.delete(requestId)) {
+      this.#publishWaiting();
+    }
+    return pending;
+  }
+
+  #publishWaiting(): void {
+    for (const listener of this.#waitingListeners) {
+      listener();
+    }
+  }
+
+  #acceptResponse(message: TransportEnvelope, buffers: Array<DataView>): void {
+    const pending = message.requestId === undefined ? undefined : this.#take(message.requestId);
+    if (!pending) {
+      return;
+    }
     try {
       const response = parseLensResponse(message);
       validateReply(pending.command, response, buffers);
@@ -276,10 +349,15 @@ export class LensProtocolClient {
   }
 }
 
-function validateOutgoingBuffers(command: ClientCommand, buffers: readonly ArrayBuffer[]): void {
+function validateOutgoingBuffers(
+  command: ClientCommand,
+  buffers: ReadonlyArray<ArrayBuffer>,
+): void {
   const expected =
     command.type === "selection.put" && command.payload.imageAction === "replace" ? 1 : 0;
-  if (buffers.length === expected) return;
+  if (buffers.length === expected) {
+    return;
+  }
   throw new LensProtocolError(
     "invalid_command",
     expected === 1
@@ -288,15 +366,12 @@ function validateOutgoingBuffers(command: ClientCommand, buffers: readonly Array
   );
 }
 
-/** Check the buffers a reply carries and that a mutation advanced the revision once. */
 function validateReply(
   command: ClientCommand,
   response: LensResponse,
-  buffers: readonly DataView[],
+  buffers: ReadonlyArray<DataView>,
 ): void {
-  const imageReply =
-    response.ok && (command.type === "snapshot.get" || command.type === "history.image");
-  const expected = imageReply ? 1 : 0;
+  const expected = response.ok && command.type === "image.get" ? 1 : 0;
   if (buffers.length !== expected) {
     throw new LensProtocolError(
       "invalid_response",
@@ -306,7 +381,11 @@ function validateReply(
   if (
     response.ok &&
     "expectedRevision" in command.payload &&
-    response.revision !== command.payload.expectedRevision + 1
+    response.revision !== command.payload.expectedRevision + 1 &&
+    !(
+      command.type === "selection.acknowledge" &&
+      response.revision === command.payload.expectedRevision
+    )
   ) {
     throw new LensProtocolError(
       "invalid_response",
@@ -329,7 +408,7 @@ function parseReply<T>(parse: () => T): T {
 }
 
 function dispatch<T>(listeners: ReadonlySet<(event: T) => void>, event: T): void {
-  const failures: unknown[] = [];
+  const failures: Array<unknown> = [];
   for (const listener of listeners) {
     try {
       listener(event);
@@ -337,7 +416,9 @@ function dispatch<T>(listeners: ReadonlySet<(event: T) => void>, event: T): void
       failures.push(error);
     }
   }
-  if (failures.length > 0) throw failures[0];
+  if (failures.length > 0) {
+    throw failures[0];
+  }
 }
 
 function tryParse<T>(parse: () => T): T | null {

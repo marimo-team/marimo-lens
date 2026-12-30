@@ -1,14 +1,15 @@
 import type { LensState } from "@marimo-lens/protocol";
+import type { Dispatch, RefObject } from "react";
 
 import { isAbortCause } from "@marimo-lens/protocol";
-import { useCallback, useLayoutEffect, useRef, type Dispatch, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 
 import type { UiAction } from "@/selection/state";
 
 import { LensProtocolError } from "@/anywidget/client";
-import { errorMessage } from "@/anywidget/error";
+import { errorMessage, failureMessage } from "@/anywidget/error";
 
-import { waitForRevision } from "./conflict";
+import { answerTo, waitForRevision } from "./conflict";
 
 /**
  * One Lens state change. `run` sends it against the current state, or returns
@@ -16,6 +17,8 @@ import { waitForRevision } from "./conflict";
  * the state satisfies `until`, and then `done` runs before the next change.
  */
 export type Revision = {
+  /** Only the kernel's reply says the change applied, since another view can satisfy `until`. */
+  requiresReply?: boolean;
   run: (state: LensState) => Promise<{ revision: number }>;
   until: (state: LensState) => boolean;
   done?: () => void | Promise<void>;
@@ -25,18 +28,17 @@ export type Revision = {
 export type Mutation = Revision & {
   /** The selection the mutation marks busy until it settles. */
   busyId?: string;
-  /** The announcement for a failure that carries no message. */
+  /** What did not happen, which starts the error the person reads. */
   failed: string;
-  /** Report the failure message instead of announcing it. */
+  /** Take the reason instead of showing the error. */
   onFailure?: (message: string) => void;
-  /** Runs once the mutation succeeded or failed, unless the view closed. */
-  settled?: () => void;
 };
 
 /**
  * Apply Lens state changes one at a time, each against the latest revision.
- * A change that times out or meets a revision conflict holds if the next state
- * satisfies it, and a conflict is retried once.
+ * A change waits for the kernel to answer, however long it is busy. When
+ * another change took its revision, or its reply is lost, it holds if the
+ * next state satisfies it, and otherwise goes out again against that state.
  */
 export function useRevisionedMutations(
   stateRef: RefObject<LensState>,
@@ -56,44 +58,39 @@ export function useRevisionedMutations(
   }, []);
 
   const settle = useCallback(
-    async ({ run, until }: Revision): Promise<void> => {
+    async ({ run, until, requiresReply }: Revision): Promise<void> => {
       const signal = currentSignal();
-      for (let attempt = 0; attempt < 2; attempt += 1) {
+      // Each round needs a revision newer than the last one, so the rounds
+      // end once the other writers do.
+      for (;;) {
         signal.throwIfAborted();
         const baseRevision = stateRef.current.revision;
+        let next = baseRevision + 1;
         try {
-          const response = await run(stateRef.current);
-          await waitForRevision(ownerWindow, stateRef, response.revision, signal);
+          const response = await answerTo(
+            ownerWindow,
+            stateRef,
+            baseRevision,
+            run(stateRef.current),
+          );
           signal.throwIfAborted();
-          if (!until(stateRef.current)) {
-            throw new Error("Lens state did not reflect the completed selection update");
-          }
-          return;
-        } catch (error) {
-          if (signal.aborted || isAbortCause(error)) throw error;
-          if (error instanceof LensProtocolError && error.code === "timeout") {
-            try {
-              await waitForRevision(ownerWindow, stateRef, baseRevision + 1, signal);
-              if (until(stateRef.current)) return;
-            } catch (syncError) {
-              if (signal.aborted || isAbortCause(syncError)) throw syncError;
+          if (response !== null) {
+            await waitForRevision(ownerWindow, stateRef, response.revision, signal);
+            // A later revision can already have changed or closed the selection again.
+            if (stateRef.current.revision === response.revision && !until(stateRef.current)) {
+              throw new Error("Lens state did not reflect the completed selection update");
             }
+            return;
           }
-          if (
-            error instanceof LensProtocolError &&
-            error.code === "revision_conflict" &&
-            attempt === 0
-          ) {
-            await waitForRevision(
-              ownerWindow,
-              stateRef,
-              error.revision ?? baseRevision + 1,
-              signal,
-            );
-            if (until(stateRef.current)) return;
-            continue;
+        } catch (error) {
+          if (!(error instanceof LensProtocolError) || error.code !== "revision_conflict") {
+            throw error;
           }
-          throw error;
+          next = Math.max(next, error.revision ?? 0);
+        }
+        await waitForRevision(ownerWindow, stateRef, next, signal);
+        if (!requiresReply && until(stateRef.current)) {
+          return;
         }
       }
     },
@@ -112,23 +109,28 @@ export function useRevisionedMutations(
 
   /** Queue `mutation` and announce its failure, unless the view closed. */
   const mutate = useCallback(
-    ({ busyId, failed, onFailure, settled, ...revision }: Mutation): void => {
+    ({ busyId, failed, onFailure, ...revision }: Mutation): void => {
       const signal = currentSignal();
       signal.throwIfAborted();
-      if (busyId) dispatch({ type: "mutationStarted", selectionId: busyId });
+      if (busyId) {
+        dispatch({ type: "mutationStarted", selectionId: busyId });
+      }
       void enqueue(async () => {
         try {
           await settle(revision);
           await revision.done?.();
-        } catch (cause) {
-          if (signal.aborted || isAbortCause(cause)) return;
-          const message = errorMessage(cause, failed);
-          if (onFailure) onFailure(message);
-          else dispatch({ type: "announce", message });
+        } catch (error) {
+          if (signal.aborted || isAbortCause(error)) {
+            return;
+          }
+          if (onFailure) {
+            onFailure(errorMessage(error, failed));
+          } else {
+            dispatch({ type: "announce", message: failureMessage(error, failed), tone: "error" });
+          }
         } finally {
-          if (!signal.aborted) {
-            if (busyId) dispatch({ type: "mutationFinished", selectionId: busyId });
-            settled?.();
+          if (!signal.aborted && busyId) {
+            dispatch({ type: "mutationFinished", selectionId: busyId });
           }
         }
       });

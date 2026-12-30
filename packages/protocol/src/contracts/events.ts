@@ -1,4 +1,6 @@
-import * as v from "valibot";
+import type { InferInput, InferOutput } from "valibot";
+
+import { array, literal, maxLength, minLength, object, optional, pipe, variant } from "valibot";
 
 import type { TransportEnvelope, TransportValue } from "./transport";
 
@@ -10,130 +12,99 @@ import {
   NonEmptyStringSchema,
   RevisionSchema,
   SelectionLabelSchema,
-  SummarySchema,
-  TimestampSchema,
   WIDGET_TRANSPORT_VERSION,
   parseContract,
 } from "./transport";
 
-export const MAX_RESOLVED_SELECTIONS = 64;
-
 const EventBaseSchema = {
-  protocol: v.literal("marimo-lens.event"),
-  version: v.literal(WIDGET_TRANSPORT_VERSION),
+  protocol: literal("marimo-lens.event"),
+  version: literal(WIDGET_TRANSPORT_VERSION),
 } as const;
 
-const ResolvedSelectionSchema = v.object({
+const AttentionTrailStopEventSchema = object({
+  ...EventBaseSchema,
+  type: literal("attention.trail.stop"),
+  payload: object({ trailId: BoundedIdentifierSchema }),
+});
+
+const CellAttentionAddressSchema = object({
+  kind: literal("cell"),
+  cellId: BoundedIdentifierSchema,
+});
+
+/**
+ * An open selection, with the label and target it had when the kernel sent
+ * attention. The browser finds the output through `target`, so a reveal sent
+ * just before `resolve()` still finds it after the selection closed.
+ */
+const SelectionAttentionAddressSchema = object({
+  kind: literal("selection"),
   selectionId: BoundedIdentifierSchema,
+  revision: RevisionSchema,
   label: SelectionLabelSchema,
   target: SelectionTargetSchema,
 });
 
-export const SelectionResolvedEventSchema = v.object({
-  ...EventBaseSchema,
-  type: v.literal("selection.resolved"),
-  revision: RevisionSchema,
-  payload: v.object({
-    selections: v.pipe(
-      v.array(ResolvedSelectionSchema),
-      v.minLength(1),
-      v.maxLength(MAX_RESOLVED_SELECTIONS),
-      v.check(
-        (selections) =>
-          new Set(selections.map((selection) => selection.selectionId)).size === selections.length,
-        "Resolved selections must be unique",
-      ),
-    ),
-    resolvedAt: TimestampSchema,
-    summary: v.optional(SummarySchema),
-  }),
-});
-
-const AttentionTrailStopEventSchema = v.object({
-  ...EventBaseSchema,
-  type: v.literal("attention.trail.stop"),
-  payload: v.object({ trailId: BoundedIdentifierSchema }),
-});
-
-const CellAttentionAddressSchema = v.object({
-  kind: v.literal("cell"),
-  cellId: BoundedIdentifierSchema,
-});
-
-const SelectionAttentionAddressSchema = v.object({
-  kind: v.literal("selection"),
-  selectionId: BoundedIdentifierSchema,
-  revision: RevisionSchema,
-});
-
-const AttentionAddressSchema = v.variant("kind", [
+const AttentionAddressSchema = variant("kind", [
   CellAttentionAddressSchema,
   SelectionAttentionAddressSchema,
 ]);
 
-const TrailStepSchema = v.object({
+const TrailStepSchema = object({
   address: AttentionAddressSchema,
-  label: v.optional(AttentionLabelSchema),
-  message: v.optional(v.pipe(NonEmptyStringSchema, v.maxLength(1_000))),
+  label: optional(AttentionLabelSchema),
+  message: optional(pipe(NonEmptyStringSchema, maxLength(1000))),
 });
 
-const TrailSchema = v.object({
+const TrailSchema = object({
   id: BoundedIdentifierSchema,
-  steps: v.pipe(v.array(TrailStepSchema), v.minLength(1), v.maxLength(16)),
-  durationMs: v.optional(AttentionDurationSchema),
+  steps: pipe(array(TrailStepSchema), minLength(1), maxLength(16)),
+  durationMs: optional(AttentionDurationSchema),
 });
 
-export const AttentionRevealEventSchema = v.object({
+export const AttentionRevealEventSchema = object({
   ...EventBaseSchema,
-  type: v.literal("attention.reveal"),
+  type: literal("attention.reveal"),
   payload: TrailSchema,
 });
 
-export const AttentionActivityStartEventSchema = v.object({
+export const AttentionActivityStartEventSchema = object({
   ...EventBaseSchema,
-  type: v.literal("attention.activity.start"),
-  payload: v.object({
+  type: literal("attention.activity.start"),
+  payload: object({
     activityId: BoundedIdentifierSchema,
-    address: AttentionAddressSchema,
-    durationMs: v.optional(AttentionDurationSchema),
-    label: v.optional(AttentionLabelSchema),
-    message: v.optional(v.pipe(NonEmptyStringSchema, v.maxLength(240))),
+    address: optional(AttentionAddressSchema),
+    durationMs: optional(AttentionDurationSchema),
+    label: optional(AttentionLabelSchema),
+    message: optional(pipe(NonEmptyStringSchema, maxLength(240))),
   }),
 });
 
-export const AttentionActivityStopEventSchema = v.object({
+export const AttentionActivityStopEventSchema = object({
   ...EventBaseSchema,
-  type: v.literal("attention.activity.stop"),
-  payload: v.object({ activityId: BoundedIdentifierSchema }),
+  type: literal("attention.activity.stop"),
+  payload: object({ activityId: BoundedIdentifierSchema }),
 });
 
-const AttentionEventSchema = v.variant("type", [
+const AttentionEventSchema = variant("type", [
   AttentionActivityStartEventSchema,
   AttentionActivityStopEventSchema,
   AttentionRevealEventSchema,
   AttentionTrailStopEventSchema,
 ]);
 
-export type CellAttentionAddress = v.InferOutput<typeof CellAttentionAddressSchema>;
-export type SelectionAttentionAddress = v.InferOutput<typeof SelectionAttentionAddressSchema>;
-export type AttentionAddress = v.InferOutput<typeof AttentionAddressSchema>;
-export type ResolvedSelection = v.InferOutput<typeof ResolvedSelectionSchema>;
-export type SelectionResolvedEvent = v.InferOutput<typeof SelectionResolvedEventSchema>;
-export type AttentionRevealEvent = v.InferOutput<typeof AttentionRevealEventSchema>;
-export type Trail = v.InferOutput<typeof TrailSchema>;
-export type TrailStep = v.InferOutput<typeof TrailStepSchema>;
-export type AttentionActivityStartEvent = v.InferOutput<typeof AttentionActivityStartEventSchema>;
-export type AttentionActivityStopEvent = v.InferOutput<typeof AttentionActivityStopEventSchema>;
-export type AttentionEvent = v.InferOutput<typeof AttentionEventSchema>;
-
-export function parseSelectionResolvedEvent(
-  input: v.InferInput<typeof SelectionResolvedEventSchema> | TransportEnvelope | TransportValue,
-): SelectionResolvedEvent {
-  return parseContract(SelectionResolvedEventSchema, input, "Lens resolution event");
-}
+export type CellAttentionAddress = InferOutput<typeof CellAttentionAddressSchema>;
+export type SelectionAttentionAddress = InferOutput<typeof SelectionAttentionAddressSchema>;
+export type AttentionAddress = InferOutput<typeof AttentionAddressSchema>;
+export type AttentionRevealEvent = InferOutput<typeof AttentionRevealEventSchema>;
+export type Trail = InferOutput<typeof TrailSchema>;
+export type TrailStep = InferOutput<typeof TrailStepSchema>;
+export type AttentionActivityStartEvent = InferOutput<typeof AttentionActivityStartEventSchema>;
+export type AttentionActivityStopEvent = InferOutput<typeof AttentionActivityStopEventSchema>;
+export type AttentionEvent = InferOutput<typeof AttentionEventSchema>;
 
 export function parseAttentionEvent(
-  input: v.InferInput<typeof AttentionEventSchema> | TransportEnvelope | TransportValue,
+  input: InferInput<typeof AttentionEventSchema> | TransportEnvelope | TransportValue,
 ): AttentionEvent {
   return parseContract(AttentionEventSchema, input, "Lens attention event");
 }

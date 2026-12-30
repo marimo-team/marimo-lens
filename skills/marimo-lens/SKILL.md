@@ -3,86 +3,96 @@ name: marimo-lens
 description: >-
   Use with marimo pair whenever an analyst asks about or wants changes to a
   live marimo notebook that has Lens, a `lens` capability in `help(cm)` or a
-  `Lens(` cell, in chat or by pointing at an output. Lens
+  `marimo_lens.mount(` cell, in chat or by pointing at an output. Lens
   records the request, reports what earlier requests decided about its cells,
   and closes it with a summary. Also adds Lens to a notebook.
 ---
 
 # Work with marimo Lens
 
-Lens holds open requests and, when it keeps a record, the code each resolved
-request changed. Code mode owns cells and edits. Run `help(cm)` once per
-kernel.
+Run `help(cm)` once per kernel. Use Lens for the analyst's selections and
+for requests you open from chat. The record keeps their replies, the code
+they changed and what people say they still want.
 
-Each block is one kernel call. Scratchpad names disappear between calls. Save
-the printed identity, request ID, and revision.
+Each block runs in a fresh scratchpad. Reconnect in each call and carry
+a label or ID across calls, as in `lens.brief("S1")`. Where a cell fits, a
+string is a cell ID. `lens.history()` also takes a request's label or ID.
+`lens.requests` holds open requests only.
 
 ## Start: request, brief, and code together
 
-Quote a chat instruction in `open_request()` before investigating or
-editing, and read the brief: it lists what earlier requests decided. Name its
-cells when known. For "address my selection", omit `open_request()`: the selection
-is already a request.
+Quote a chat instruction in `open_request()` before investigating or editing,
+and read the brief, then the code of the cells it names. Name the request's
+cells when known, and pass `requester=` when the message says who is asking.
 
 ```python
 import marimo._code_mode as cm
 import marimo_lens
 
 ctx = cm.get_context()
-mounted = marimo_lens.agent.connect(ctx)
-mounted.open_request("<the analyst's message, quoted>")
-context = mounted.context()
-request = context.request
-print({"identity": mounted.identity, "revision": context.revision, "request": request})
-print(context.brief)
-if request and request["cells"]:
-    for reference in request["cells"]:
-        cell = ctx.cells[reference["id"]]
-        print(cell.id, cell.status, cell.errors, cell.code, sep="\n")
-elif request is None or request["channel"] == "chat":
+lens = marimo_lens.connect()
+request = lens.open_request("<the analyst's message, quoted>")
+print(request)
+print(lens.brief(request))
+for cell_id in request.cells:
+    cell = ctx.cells[cell_id]
+    print(cell.id, cell.status, cell.errors, cell.code, sep="\n")
+if request.channel == "chat" and not request.cells:
     for cell in ctx.cells:
         print(cell.id, cell.name, cell.status, cell.code.splitlines()[:1])
 ```
 
-`context.request` is the brief's request. `context.current` is the selection.
-Complete the saved request ID even if another request opens.
+A selection is already open. For "address my selection", replace the
+`open_request()` line with `request = lens.current`. If `request_not_found`
+signals that its opening ended, read `lens.requests` again.
 
-For a selection, append this image export to the same call. Open the printed
-path if you can read images. Otherwise say you could not see the marked part.
+Reading a live brief starts work on that request, as opening a chat request
+does. Until it closes, code runs count for every open request whose brief was
+read, even across agents. Finish unrelated requests separately.
+
+For a selection, look at what the analyst saw. Read the mark's
+target and comments. In marimo's chat, end the call with
+`request.mark.image`. Elsewhere, open the printed path and delete the file.
 
 ```python
 from tempfile import NamedTemporaryFile
 
-selection = context.current
-if selection is not None:
-    print(selection)
-    image_bytes = context.images.get(selection["id"])
-    if image_bytes:
-        with NamedTemporaryFile(suffix=".png", delete=False) as image_file:
-            image_file.write(image_bytes)
-            print(image_file.name)
-    activity = mounted.start_activity(
-        selection, expected_revision=context.revision, label="Checking selection"
-    )
-    print({"activity": activity})
+import marimo_lens
+
+lens = marimo_lens.connect()
+request = lens.requests["S1"]
+if request.mark.image:
+    with NamedTemporaryFile(suffix=".png", delete=False) as image_file:
+        image_file.write(request.mark.image)
+        print(image_file.name)
 ```
 
-Delete the file after reading. Kernel and image reader must share a filesystem.
-Report missing image evidence. Reveal replaces activity. If blocked, call
-`mounted.stop_activity(activity)` with the saved handle.
+Report missing image evidence.
 
 ## Inspect and edit
 
-Read bodies, errors, `ctx.graph.ancestors(cell_id)`, and needed
-`ctx.globals[name]` values together. When `mounted.record` is not `None`
-(otherwise `context.history()` raises `record_off`), also read `context.history(context.request)` and `context.history(cell_id)` for each
-cell you edit. Preserve `in_force` changes unless asked to reverse them, then
-name them in the summary. For `undone`, `missing` names lost statements and
-`movedTo` the cells that hold them now. The brief names other cells the
-undoing request changed. Restore where needed, except what your own edits for
-the open request undid. Investigate `unknown`.
+Read cell bodies, errors, `ctx.graph.ancestors(cell_id)`, and relevant
+`ctx.globals[name]` values. Check `lens.history(cell_id)` for each cell you
+edit. A change's `status` describes the code. The request's `standing` records
+what a person said. For an `edited` statement, compare `code` and `editedTo`.
+`resolve()` refuses an edit that undid a change unasked.
 
-Edit the inspected full cell body and queue its run:
+Rule for acting: keep what every present change does. An edit that
+restructures its code and keeps its effect needs no permission: make it,
+check the result, and name the request in your summary. Before an edit that
+removes or reverses what someone else's confirmed or unset request asked
+for, stop and ask the person you are answering, unless they already said to
+undo that request or that its requester agreed. Wanting the opposite is no
+agreement, even when they name or doubt the earlier request: quote it to
+them and wait. With agreement, pass undoes= naming the earlier request.
+Change a withdrawn one freely. If an edit removed or rewrote a change, ask
+about restoring it only if you edit that cell. Leave a later request's
+reversal in place and name it. For unknown status, say what you cannot tell.
+
+Only the analyst sets standing. Quote their words when proposing an answer.
+`lens.propose_standing("S1", "withdrawn", quote="<their words>", author="<you>")`.
+
+Edit the inspected full cell body and queue its run.
 
 ```python
 import marimo._code_mode as cm
@@ -92,12 +102,13 @@ async with cm.get_context() as ctx:
     ctx.run_cell("Hbol")
 ```
 
-marimo raises `StaleCellError` when the cell changed after you read it: read
-it again and reassess. Verify in a fresh call after queued runs finish.
+marimo raises `StaleCellError` when the cell changed after you read it.
+Read it again and reassess. Verify in a fresh call after queued runs finish.
 
 ## Verify visual edits
 
-For visual edits, capture the result in the verification call:
+For text, a number or a table, print `cell.output.data` in a fresh call and
+skip the capture. For a chart or a layout, capture the result.
 
 ```python
 import marimo._code_mode as cm
@@ -109,77 +120,93 @@ await ctx.screenshot(cell.id, save_to="/tmp/lens-output.png")
 print("/tmp/lens-output.png")
 ```
 
-Open the PNG, then delete it. Without Playwright and Chromium in the kernel
-environment, use the
-[Workflow](references/workflow.md#capture-a-current-cell-image) browser capture
-recipe.
+Open the PNG, then delete it. In marimo's chat, end the call with
+`await ctx.screenshot(cell.id)` instead. Without Playwright in the kernel, use
+`lens.cell_image(cell)`, which needs the notebook open in a browser.
 
-## Finish: verify, reveal, resolve
+## Point back with marks
 
-After verification, reveal and resolve together using the saved request ID:
+A mark points at evidence on an output, and a comment adds to a mark. Use
+the reply for your answer.
 
 ```python
 import marimo._code_mode as cm
 import marimo_lens
 
 ctx = cm.get_context()
-mounted = marimo_lens.agent.connect(ctx, identity="F3n...")
-context = mounted.context()
+lens = marimo_lens.connect()
+me = marimo_lens.Author("<your name>")
+lens.mark(ctx.cells["regions"], "West fell 62%.", text="West", author=me)
+lens.mark(ctx.cells["chart"], "Most runs end by turn 51.", author=me)
+lens.comment("S1", "Refunds tripled in June to August.", author=me)
+```
+
+Your name picks your mark color, or pass `color=`. `text` marks the element that shows those words, and
+omitting it marks the whole output. Mark only a place you can verify. For a place on a
+chart, read [Selections](references/selections.md) first.
+
+## Finish: verify, reveal, resolve
+
+After verification, reveal and resolve in one call, by the label or ID whose
+brief you read.
+
+```python
+import marimo._code_mode as cm
+import marimo_lens
+
+ctx = cm.get_context()
+lens = marimo_lens.connect()
+name = "S1"
+undoes = []  # the earlier request, once they agreed to undo it
 cell = ctx.cells["Hbol"]
 assert cell.status == "idle" and not cell.errors
-diagnostics = mounted.check()
-print(diagnostics)
-if any(
-    item["severity"] == "warning"
+warnings = [
+    item
+    for item in lens.check()
+    if item["severity"] == "warning"
+    and item["code"] != "LR010"  # yours to judge
+    and not (undoes and item["code"] == "LR008")  # the agreed undo
     and (
         item["cellId"] == cell.id
-        or item["requestId"] == "chat-..."
+        or item["requestId"] == lens.requests[name].id
         or (item["cellId"] is None and item["requestId"] is None)
     )
-    for item in diagnostics
-):
-    raise RuntimeError("Review affected Lens warnings before resolving")
-mounted.reveal(
-    cell.id,
+]
+if warnings:
+    raise RuntimeError(f"Review Lens warnings before resolving: {warnings}")
+lens.reveal(
+    cell,
     duration_ms=4_000,
     label="Revenue",
     message="Refunds are filtered before the total.",
 )
-print(
-    mounted.resolve(
-        "chat-...",
-        expected_revision=context.revision,
-        summary="Filtered refunds before summing revenue and checked the total.",
-    )
+lens.resolve(
+    name,
+    summary="Filtered refunds before summing revenue and checked the total.",
+    author="<your name>",
+    undoes=undoes,
 )
 ```
 
-Reveal a selection with `mounted.reveal(context.current,
-expected_revision=context.revision, duration_ms=4_000)`. If that revision
-changed, stop activity and reassess. Chat instructions override older notes.
+Reveal a selection with `lens.reveal(lens.requests[name], duration_ms=4_000)`.
+Resolve by the label or ID you used to read the brief, since a fresh
+`Request` hides changes made since. On `revision_conflict`, read the brief again and reassess.
+Follow chat instructions over older notes.
 
-Resolve answered requests too, even with no edit: the summary is the answer
-the analyst sees. When only the analyst can decide, ask and keep the request
-open, as with blocked or unverified requests.
-
-Batch shared outcomes. Resolve others separately, passing the returned revision
-onward. Selection resolution advances it. Chat leaves it unchanged. Use the
-returned revision as the completion receipt and finish the task in that call.
-
-Mention History only when `mounted.record.history` is true.
+Resolve answered questions even when no edit was needed. Batch requests that
+share an outcome. When a decision belongs to the analyst, ask and keep the
+request open.
 
 ## Notebook tours
 
 Inspect landmark cells, then reveal a Trail and resolve its chat request.
-Use 1 to 16 idle graph cells with no errors:
+Use 1 to 16 idle graph cells with no errors.
 
 ```python
-import marimo._code_mode as cm
 import marimo_lens
 
-ctx = cm.get_context()
-mounted = marimo_lens.agent.connect(ctx, identity="F3n...")
-mounted.reveal(
+lens = marimo_lens.connect()
+lens.reveal(
     [
         {"target": "Hbol", "label": "Inputs", "message": "Monthly revenue by region."},
         {"target": "lEQa", "label": "Revenue", "message": "Compare regions."},
@@ -188,24 +215,24 @@ mounted.reveal(
 )
 ```
 
-Each step carries its label and message. Dismissal, replacement, and a rerun
-or deletion of a referenced cell end the Trail.
+The Trail ends when it is dismissed or replaced, or a step's cell reruns.
 
 ## Mounting and deeper reference
 
-For missing Lens, queue `marimo_lens.agent.add_lens_cell(ctx)` inside
-`async with cm.get_context() as ctx`, then reconnect in a fresh call. It mounts
-`Lens()` with no record. Pass `record=True` (files beside the notebook) or
-`record={"keep": "session"}` only when the analyst asks. An existing agent cell
-with another record raises `lens_cell_exists`: edit that cell to change it.
-For `lens_ambiguous`, inspect `marimo_lens.agent.discover(ctx)` and choose by
-the request and dock. Ask if unclear. For `lens_unavailable`, reconnect once
-with identity omitted and inspect fresh context.
+For `lens_unavailable`, queue `marimo_lens.add_lens_cell(ctx)` inside
+`async with cm.get_context() as ctx`, then connect in a fresh call.
+A live editor normally records beside the notebook. **Stop writing**
+keeps the record in memory for the rest of this kernel. For a lasting
+change at the analyst's request, set `record = "session"` under
+`[tool.marimo-lens]` in the nearest `pyproject.toml` or the notebook's
+script metadata. The notebook takes precedence. Call `marimo_lens.mount()`
+to apply changed settings in place.
 
 Read a packaged reference with
-`marimo_lens.agent.skill().file("references/workflow.md").read_text(encoding="utf-8")`.
+`print(marimo_lens.skill().file("references/workflow.md").read_text())`.
 
-- [Workflow](references/workflow.md): browser capture and recovery.
-- [Selections](references/selections.md): multiple selections or notebooks.
-- [Setup](references/setup.md): installation and mounting.
-- [Targets](references/targets.md): HTML and widgets.
+- [Workflow](references/workflow.md) for browser capture and recovery.
+- [Selections](references/selections.md) for multiple selections or notebooks.
+- [Setup](references/setup.md) for installation and mounting.
+- [Targets](references/targets.md) for HTML and widgets.
+- [Notebook files](references/notebook-files.md) for requests with no kernel.

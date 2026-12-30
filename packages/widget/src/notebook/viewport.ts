@@ -44,7 +44,9 @@ export function observeVisibleViewport(
   onChange: (bounds: DOMRectReadOnly) => void,
 ): () => void {
   const ownerWindow = surface.ownerDocument.defaultView;
-  if (!ownerWindow?.IntersectionObserver) return () => {};
+  if (!ownerWindow?.IntersectionObserver) {
+    return () => {};
+  }
 
   // Report every 0.1% change in the visible fraction, so a page that scrolls a
   // partly visible embed keeps the rectangle current. One callback can batch
@@ -52,7 +54,9 @@ export function observeVisibleViewport(
   const observer = new ownerWindow.IntersectionObserver(
     (entries) => {
       const entry = entries.at(-1);
-      if (entry?.isIntersecting) onChange(entry.intersectionRect);
+      if (entry?.isIntersecting) {
+        onChange(entry.intersectionRect);
+      }
     },
     { threshold: VISIBLE_FRACTION_STEPS },
   );
@@ -60,7 +64,9 @@ export function observeVisibleViewport(
 
   let frame = 0;
   const refresh = () => {
-    if (frame) return;
+    if (frame) {
+      return;
+    }
     frame = ownerWindow.requestAnimationFrame(() => {
       frame = 0;
       observer.unobserve(surface);

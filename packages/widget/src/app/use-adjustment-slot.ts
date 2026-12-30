@@ -14,11 +14,15 @@ export function useAdjustmentSlot(): AdjustmentSlotOwner {
     activeAdjustment.current = cancel;
   }, []);
   const releaseAdjustment = useCallback((cancel: AdjustmentCancel) => {
-    if (activeAdjustment.current === cancel) activeAdjustment.current = null;
+    if (activeAdjustment.current === cancel) {
+      activeAdjustment.current = null;
+    }
   }, []);
   const cancelAdjustment = useCallback(() => {
     const cancel = activeAdjustment.current;
-    if (!cancel) return false;
+    if (!cancel) {
+      return false;
+    }
     activeAdjustment.current = null;
     cancel();
     return true;

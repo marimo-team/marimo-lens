@@ -1,13 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
-import { composeSelectionEvidence, evidenceLayout } from "../../src/evidence/evidence-layout";
+import type { RasterizeElement } from "../../src/evidence/raster";
+
+import {
+  composeOutputEvidence,
+  composeSelectionEvidence,
+  evidenceLayout,
+} from "../../src/evidence/evidence-layout";
 import { captureSelectionEvidence } from "../../src/evidence/evidence-source";
 import { anchorForDetail, relativeOutputBounds } from "../../src/evidence/geometry";
 import { createSnapshotCapture } from "../../src/evidence/image";
 import { captureRasterSize } from "../../src/evidence/png";
 import {
   assertCapturableIframes,
-  type RasterizeElement,
   resolveCaptureBackground,
   shouldCaptureNode,
 } from "../../src/evidence/raster";
@@ -32,7 +37,7 @@ describe("image capture", () => {
     document.body.append(output, context);
     const result = await captureSelectionSnapshot({
       selectionId: "selection-1",
-      label: "S1",
+      marker: { label: "S1", color: "#0880ea" },
       output,
       anchor: { kind: "point", x: 0.5, y: 0.5 },
       context,
@@ -71,6 +76,7 @@ describe("image capture", () => {
       fillStyle: "",
       fillRect: vi.fn<CanvasRenderingContext2D["fillRect"]>(),
       drawImage: vi.fn<DrawImage>(),
+      ...pen(),
     };
     installCanvasContext(window, context);
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => {
@@ -80,7 +86,7 @@ describe("image capture", () => {
     const output = document.createElement("div");
     output.getBoundingClientRect = () => new DOMRect(0, 0, 400, 200);
     Object.defineProperties(output, {
-      scrollWidth: { configurable: true, value: 1_200 },
+      scrollWidth: { configurable: true, value: 1200 },
       scrollHeight: { configurable: true, value: 600 },
     });
 
@@ -94,8 +100,8 @@ describe("image capture", () => {
         status: "available",
         id: "image:capture-1",
         mediaType: "image/png",
-        width: 640,
-        height: 320,
+        width: 670,
+        height: 340,
         sha256: expect.stringMatching(/^[a-f\d]{64}$/),
       },
       bytes: new Uint8Array([137, 80, 78, 71]),
@@ -103,7 +109,7 @@ describe("image capture", () => {
     expect(toPng).toHaveBeenCalledTimes(1);
     expect(toPng.mock.calls[0]?.[0]).toBe(output);
     expect(toPng.mock.calls[0]?.[1]).toMatchObject({
-      width: 1_200,
+      width: 1200,
       height: 600,
     });
     expect(context.drawImage).toHaveBeenCalledOnce();
@@ -111,7 +117,7 @@ describe("image capture", () => {
 
   test("creates decoded images and canvases in the output document", async () => {
     const frame = document.createElement("iframe");
-    document.body.appendChild(frame);
+    document.body.append(frame);
     const ownerDocument = frame.contentDocument!;
     const ownerWindow = frameRealm(frame);
     class LoadedImage extends EventTarget {
@@ -123,7 +129,9 @@ describe("image capture", () => {
       }
     }
     Object.defineProperty(ownerWindow, "Image", { configurable: true, value: LoadedImage });
-    const ownerDigest = vi.fn(window.crypto.subtle.digest.bind(window.crypto.subtle));
+    const ownerDigest = vi.fn<SubtleCrypto["digest"]>(
+      window.crypto.subtle.digest.bind(window.crypto.subtle),
+    );
     Object.defineProperty(ownerWindow.crypto, "subtle", {
       configurable: true,
       value: { digest: ownerDigest },
@@ -132,6 +140,7 @@ describe("image capture", () => {
       fillStyle: "",
       fillRect: vi.fn<CanvasRenderingContext2D["fillRect"]>(),
       drawImage: vi.fn<DrawImage>(),
+      ...pen(),
     };
     installCanvasContext(ownerWindow, context);
     vi.spyOn(ownerWindow.HTMLCanvasElement.prototype, "toBlob").mockImplementation(
@@ -160,9 +169,9 @@ describe("image capture", () => {
   });
 
   test("bounds transient rasters and final evidence layouts", () => {
-    const raster = captureRasterSize(12_000, 8_000);
-    expect(raster.width).toBeLessThanOrEqual(2_048);
-    expect(raster.height).toBeLessThanOrEqual(2_048);
+    const raster = captureRasterSize(12_000, 8000);
+    expect(raster.width).toBeLessThanOrEqual(2048);
+    expect(raster.height).toBeLessThanOrEqual(2048);
     expect(raster.width * raster.height).toBeLessThanOrEqual(4_000_000);
 
     const small = evidenceLayout(640, 480, false);
@@ -171,63 +180,89 @@ describe("image capture", () => {
       height: 480,
       overview: { x: 0, y: 0, width: 640, height: 480 },
     });
-    const large = evidenceLayout(6_000, 4_000, true);
+    const large = evidenceLayout(6000, 4000, true);
     expect(large.detail).toBeDefined();
-    expect(large.width).toBeLessThanOrEqual(2_048);
-    expect(large.height).toBeLessThanOrEqual(2_048);
+    expect(large.width).toBeLessThanOrEqual(2048);
+    expect(large.height).toBeLessThanOrEqual(2048);
     expect(large.width * large.height).toBeLessThanOrEqual(4_000_000);
   });
 
-  test("places the region label outside the selected pixels", () => {
-    const source = document.createElement("img");
-    Object.defineProperties(source, {
-      naturalWidth: { configurable: true, value: 400 },
-      naturalHeight: { configurable: true, value: 200 },
+  test("draws a cell's marks and a fraction ruler on its output", () => {
+    const context = markContext(430, 220);
+    installCanvasContext(window, context);
+
+    const canvas = composeOutputEvidence({
+      ownerDocument: document,
+      overview: sourceImage(400, 200),
+      detail: null,
+      backgroundColor: "#fff",
+      marks: [
+        {
+          anchor: { kind: "rect", x: 0.5, y: 0.5, width: 0.25, height: 0.25 },
+          marker: { label: "S2", color: "#1a7a1a" },
+        },
+      ],
     });
-    const canvas = document.createElement("canvas");
-    canvas.width = 400;
-    canvas.height = 200;
-    const context = {
-      canvas,
-      fillStyle: "",
-      strokeStyle: "",
-      lineWidth: 0,
-      shadowColor: "",
-      shadowBlur: 0,
-      font: "",
-      textBaseline: "",
-      fillRect: vi.fn<CanvasRenderingContext2D["fillRect"]>(),
-      drawImage: vi.fn<DrawImage>(),
-      save: vi.fn<CanvasRenderingContext2D["save"]>(),
-      restore: vi.fn<CanvasRenderingContext2D["restore"]>(),
-      strokeRect: vi.fn<CanvasRenderingContext2D["strokeRect"]>(),
-      measureText: vi.fn(() => ({ width: 17 })),
-      beginPath: vi.fn<CanvasRenderingContext2D["beginPath"]>(),
-      roundRect: vi.fn<CanvasRenderingContext2D["roundRect"]>(),
-      fill: vi.fn<CanvasRenderingContext2D["fill"]>(),
-      fillText: vi.fn<CanvasRenderingContext2D["fillText"]>(),
-    };
+
+    const [, outputX, outputY, outputWidth, outputHeight] = context.drawImage.mock.calls[0];
+    expect([outputWidth, outputHeight]).toEqual([400, 200]);
+    expect(canvas.width).toBeGreaterThan(400);
+    expect(context.strokeRect).toHaveBeenCalledWith(
+      Number(outputX) + 200,
+      Number(outputY) + 100,
+      100,
+      50,
+    );
+    const texts = context.fillText.mock.calls.map(([text]) => text);
+    expect(texts).toEqual(expect.arrayContaining(["0", ".1", ".5", "1", "S2"]));
+  });
+
+  test("places the region label outside the selected pixels", () => {
+    const context = markContext(400, 200);
     installCanvasContext(window, context);
 
     composeSelectionEvidence({
       ownerDocument: document,
-      overview: source,
+      overview: sourceImage(400, 200),
       detail: null,
       backgroundColor: "#fff",
       anchor: { kind: "rect", x: 0.04, y: 0.12, width: 0.5, height: 0.4 },
-      label: "S1",
+      marker: { label: "S1", color: "#0880ea" },
     });
 
-    const [selectionX, selectionY] = context.strokeRect.mock.calls[0]!;
-    const [labelX, labelY, , labelHeight] = context.roundRect.mock.calls[0]!;
+    const [selectionX, selectionY] = context.strokeRect.mock.calls[0];
+    const [labelX, labelY, , labelHeight] = context.roundRect.mock.calls[0];
     expect(labelX).toBe(selectionX);
     expect(labelY + labelHeight).toBeLessThanOrEqual(selectionY);
+  });
+
+  test.each([
+    { color: "#ffff00", text: "#0f172a" },
+    { color: "#7c3aed", text: "#f8fafc" },
+  ])("draws a $color mark with label text that reads on it", ({ color, text }) => {
+    const context = markContext(400, 200);
+    const drawn: Array<{ stroke: string; text: string }> = [];
+    context.fillText.mockImplementation(() => {
+      drawn.push({ stroke: String(context.strokeStyle), text: String(context.fillStyle) });
+    });
+    installCanvasContext(window, context);
+
+    composeSelectionEvidence({
+      ownerDocument: document,
+      overview: sourceImage(400, 200),
+      detail: null,
+      backgroundColor: "#fff",
+      anchor: { kind: "rect", x: 0.04, y: 0.12, width: 0.5, height: 0.4 },
+      marker: { label: "S2", color },
+    });
+
+    expect(drawn).toEqual([{ stroke: color, text }]);
   });
 
   test("derives detail marker bounds from the element actually captured", () => {
     const output = document.createElement("div");
     const detail = document.createElement("div");
-    output.appendChild(detail);
+    output.append(detail);
     Object.defineProperties(output, {
       scrollWidth: { configurable: true, value: 400 },
       scrollHeight: { configurable: true, value: 200 },
@@ -248,7 +283,7 @@ describe("image capture", () => {
   test("derives marker bounds in layout pixels when the output is scaled", () => {
     const output = document.createElement("div");
     const detail = document.createElement("div");
-    output.appendChild(detail);
+    output.append(detail);
     Object.defineProperties(output, {
       offsetWidth: { configurable: true, value: 300 },
       offsetHeight: { configurable: true, value: 160 },
@@ -282,9 +317,9 @@ describe("image capture", () => {
     const detail = document.createElement("div");
     const scroller = document.createElement("div");
     const leaf = document.createElement("span");
-    detail.appendChild(leaf);
-    scroller.appendChild(detail);
-    output.appendChild(scroller);
+    detail.append(leaf);
+    scroller.append(detail);
+    output.append(scroller);
     Object.defineProperties(scroller, {
       scrollHeight: { configurable: true, value: 600 },
       clientHeight: { configurable: true, value: 100 },
@@ -292,8 +327,8 @@ describe("image capture", () => {
     });
     leaf.getBoundingClientRect = () => new DOMRect(160, 85, 20, 16);
     Object.defineProperties(output, {
-      scrollWidth: { configurable: true, value: 3_000 },
-      scrollHeight: { configurable: true, value: 1_500 },
+      scrollWidth: { configurable: true, value: 3000 },
+      scrollHeight: { configurable: true, value: 1500 },
     });
     output.getBoundingClientRect = () => new DOMRect(0, 0, 600, 400);
     detail.getBoundingClientRect = () => new DOMRect(100, 75, 220, 44);
@@ -324,8 +359,8 @@ describe("image capture", () => {
     expect(sources.detail?.bounds).toEqual({
       x: 1 / 30,
       y: 0.05,
-      width: 220 / 3_000,
-      height: 44 / 1_500,
+      width: 220 / 3000,
+      height: 44 / 1500,
     });
   });
 
@@ -341,8 +376,8 @@ describe("image capture", () => {
     vi.stubGlobal("Image", LoadedImage);
     const output = document.createElement("div");
     Object.defineProperties(output, {
-      scrollWidth: { configurable: true, value: 3_000 },
-      scrollHeight: { configurable: true, value: 1_500 },
+      scrollWidth: { configurable: true, value: 3000 },
+      scrollHeight: { configurable: true, value: 1500 },
       scrollLeft: { configurable: true, value: 300 },
       scrollTop: { configurable: true, value: 150 },
     });
@@ -363,12 +398,12 @@ describe("image capture", () => {
 
     expect(toPng.mock.calls).toHaveLength(2);
     expect(toPng.mock.calls[0]?.[1]).toMatchObject({ width: 600, height: 400 });
-    expect(toPng.mock.calls[1]?.[1]).toMatchObject({ width: 3_000, height: 1_500 });
+    expect(toPng.mock.calls[1]?.[1]).toMatchObject({ width: 3000, height: 1500 });
     expect(sources.detail?.bounds).toEqual({
       x: 0.1,
       y: 0.1,
       width: 0.2,
-      height: 400 / 1_500,
+      height: 400 / 1500,
     });
   });
 
@@ -378,8 +413,8 @@ describe("image capture", () => {
     const shadow = host.attachShadow({ mode: "open" });
     const iframe = document.createElement("iframe");
     Object.defineProperty(iframe, "contentDocument", { configurable: true, value: null });
-    shadow.appendChild(iframe);
-    output.appendChild(host);
+    shadow.append(iframe);
+    output.append(host);
 
     expect(() => assertCapturableIframes(output)).toThrow(/iframe content/i);
   });
@@ -387,11 +422,11 @@ describe("image capture", () => {
   test("fails explicitly for an inaccessible iframe inside an accessible iframe", () => {
     const output = document.createElement("div");
     const outer = document.createElement("iframe");
-    output.appendChild(outer);
-    document.body.appendChild(output);
+    output.append(outer);
+    document.body.append(output);
     const inner = outer.contentDocument!.createElement("iframe");
     Object.defineProperty(inner, "contentDocument", { configurable: true, value: null });
-    outer.contentDocument!.body.appendChild(inner);
+    outer.contentDocument!.body.append(inner);
 
     expect(() => assertCapturableIframes(output)).toThrow(/iframe content/i);
   });
@@ -399,8 +434,8 @@ describe("image capture", () => {
   test("rejects capture when an iframe becomes inaccessible during rasterization", async () => {
     const output = document.createElement("div");
     const iframe = document.createElement("iframe");
-    output.appendChild(iframe);
-    document.body.appendChild(output);
+    output.append(iframe);
+    document.body.append(output);
     expect(iframe.contentDocument?.body).toBeDefined();
     toPng.mockImplementation(async () => {
       Object.defineProperty(iframe, "contentDocument", {
@@ -423,29 +458,38 @@ describe("image capture", () => {
     host.style.backgroundColor = "rgb(12, 34, 56)";
     const shadow = host.attachShadow({ mode: "open" });
     const output = document.createElement("div");
-    shadow.appendChild(output);
-    document.body.appendChild(host);
+    shadow.append(output);
+    document.body.append(host);
 
     expect(resolveCaptureBackground(output)).toBe("rgb(12, 34, 56)");
+  });
+
+  test("leaves out images with no source, which draw nothing", () => {
+    const empty = document.createElement("img");
+    const drawn = document.createElement("img");
+    drawn.src = "data:image/png;base64,iVBORw0KGgo=";
+
+    expect(shouldCaptureNode(empty)).toBe(false);
+    expect(shouldCaptureNode(drawn)).toBe(true);
   });
 
   test("filters Lens UI and reports renderer failures as failed snapshots", async () => {
     const lensUi = document.createElement("div");
     lensUi.setAttribute("data-marimo-lens-ui", "");
     const child = document.createElement("button");
-    lensUi.appendChild(child);
+    lensUi.append(child);
     expect(shouldCaptureNode(child)).toBe(false);
 
     const output = document.createElement("div");
-    output.getBoundingClientRect = () => new DOMRect(0, 0, 8_000, 5_000);
+    output.getBoundingClientRect = () => new DOMRect(0, 0, 8000, 5000);
     Object.defineProperties(output, {
-      scrollWidth: { configurable: true, value: 8_000 },
-      scrollHeight: { configurable: true, value: 5_000 },
+      scrollWidth: { configurable: true, value: 8000 },
+      scrollHeight: { configurable: true, value: 5000 },
     });
     toPng.mockRejectedValueOnce(new Error(`${"e".repeat(239)}😀`));
     const result = await captureSelectionSnapshot({
       selectionId: "selection-1",
-      label: "S1",
+      marker: { label: "S1", color: "#0880ea" },
       anchor: { kind: "point", x: 0.5, y: 0.5 },
       output,
     });
@@ -473,7 +517,7 @@ describe("image capture", () => {
     );
     const result = await captureSelectionSnapshot({
       selectionId: "selection-1",
-      label: "S1",
+      marker: { label: "S1", color: "#0880ea" },
       anchor: { kind: "point", x: 0.5, y: 0.5 },
       output,
     });
@@ -501,7 +545,9 @@ describe("image capture", () => {
     Object.defineProperty(frame, "contentDocument", {
       get: () => {
         reads += 1;
-        if (reads > 1) throw new DOMException("Blocked a frame", "SecurityError");
+        if (reads > 1) {
+          throw new DOMException("Blocked a frame", "SecurityError");
+        }
         return frameDocument;
       },
     });
@@ -509,7 +555,7 @@ describe("image capture", () => {
     toPng.mockRejectedValueOnce(new DOMException("Blocked a frame", "SecurityError"));
     const result = await captureSelectionSnapshot({
       selectionId: "selection-1",
-      label: "S1",
+      marker: { label: "S1", color: "#0880ea" },
       anchor: { kind: "point", x: 0.5, y: 0.5 },
       output,
     });
@@ -536,39 +582,40 @@ describe("image capture", () => {
     const controller = new AbortController();
     const capture = captureSelectionSnapshot({
       selectionId: "selection-1",
-      label: "S1",
+      marker: { label: "S1", color: "#0880ea" },
       anchor: { kind: "point", x: 0.5, y: 0.5 },
       output,
       signal: controller.signal,
     });
-    const rejected = expect(capture).rejects.toMatchObject({ name: "AbortError" });
 
     controller.abort(new DOMException("Lens closed", "AbortError"));
     resolveCapture("data:image/png;base64,overview");
 
-    await rejected;
+    await expect(capture).rejects.toMatchObject({ name: "AbortError" });
   });
 
   test("propagates an ambient cancellation from a secondary document capture", async () => {
     const frame = document.createElement("iframe");
-    document.body.appendChild(frame);
+    document.body.append(frame);
     const ownerDocument = frame.contentDocument;
     const ownerWindow = frame.contentWindow?.self;
-    if (!ownerDocument || !ownerWindow) throw new Error("Iframe realm must be available");
+    if (!ownerDocument || !ownerWindow) {
+      throw new Error("Iframe realm must be available");
+    }
     const output = ownerDocument.createElement("div");
     output.getBoundingClientRect = () => new ownerWindow.DOMRect(0, 0, 400, 240);
     Object.defineProperties(output, {
       scrollWidth: { configurable: true, value: 400 },
       scrollHeight: { configurable: true, value: 240 },
     });
-    ownerDocument.body.appendChild(output);
+    ownerDocument.body.append(output);
     const cancellation = new DOMException("Parent renderer canceled", "AbortError");
     toPng.mockRejectedValueOnce(cancellation);
 
     await expect(
       captureSelectionSnapshot({
         selectionId: "selection-1",
-        label: "S1",
+        marker: { label: "S1", color: "#0880ea" },
         anchor: { kind: "point", x: 0.5, y: 0.5 },
         output,
       }),
@@ -607,6 +654,53 @@ function installCanvasContext(ownerWindow: OwnerRealm, context: RasterCanvasCont
 
 function frameRealm(frame: HTMLIFrameElement): OwnerRealm {
   const ownerWindow = frame.contentWindow?.self;
-  if (!ownerWindow) throw new Error("Iframe window must be available");
+  if (!ownerWindow) {
+    throw new Error("Iframe window must be available");
+  }
   return ownerWindow;
+}
+
+function sourceImage(naturalWidth: number, naturalHeight: number): HTMLImageElement {
+  const image = document.createElement("img");
+  Object.defineProperties(image, {
+    naturalWidth: { configurable: true, value: naturalWidth },
+    naturalHeight: { configurable: true, value: naturalHeight },
+  });
+  return image;
+}
+
+/** A recording 2D context with the calls a mark and its label make. */
+function markContext(width: number, height: number) {
+  return {
+    canvas: Object.assign(document.createElement("canvas"), { width, height }),
+    fillStyle: "",
+    shadowColor: "",
+    shadowBlur: 0,
+    fillRect: vi.fn<CanvasRenderingContext2D["fillRect"]>(),
+    drawImage: vi.fn<DrawImage>(),
+    strokeRect: vi.fn<CanvasRenderingContext2D["strokeRect"]>(),
+    measureText: vi.fn<(text: string) => Pick<TextMetrics, "width">>(() => ({ width: 17 })),
+    roundRect: vi.fn<CanvasRenderingContext2D["roundRect"]>(),
+    fill: vi.fn<CanvasRenderingContext2D["fill"]>(),
+    ...pen(),
+  };
+}
+
+/** The canvas calls a ruler and a mark make, recorded. */
+function pen() {
+  return {
+    strokeStyle: "",
+    globalAlpha: 1,
+    lineWidth: 0,
+    font: "",
+    textAlign: "",
+    textBaseline: "",
+    save: vi.fn<CanvasRenderingContext2D["save"]>(),
+    restore: vi.fn<CanvasRenderingContext2D["restore"]>(),
+    beginPath: vi.fn<CanvasRenderingContext2D["beginPath"]>(),
+    moveTo: vi.fn<CanvasRenderingContext2D["moveTo"]>(),
+    lineTo: vi.fn<CanvasRenderingContext2D["lineTo"]>(),
+    stroke: vi.fn<CanvasRenderingContext2D["stroke"]>(),
+    fillText: vi.fn<CanvasRenderingContext2D["fillText"]>(),
+  };
 }

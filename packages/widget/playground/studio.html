@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Revenue results</title>
+    <link rel="stylesheet" href="./notebook.css" />
+  </head>
+  <body class="light light-theme">
+    <header class="toolbar">
+      <strong>Revenue results</strong>
+      <select id="scenario" aria-label="Scenario" hidden></select>
+      <button id="step" type="button" hidden></button>
+      <button id="theme" type="button">Dark</button>
+    </header>
+    <main class="notebook">
+      <marimo-cell
+        id="monthly-result"
+        data-marimo-lens-output-cell-id="PKri"
+        name="monthly"
+        data-state="ready"
+        data-marimo-lens-label="Monthly revenue"
+        style="display: block"
+      >
+        <h2>Monthly revenue</h2>
+        <svg width="320" height="130" role="img" aria-label="Monthly bars">
+          <rect x="20" y="34" width="72" height="96" fill="#0880ea" />
+          <rect x="124" y="16" width="72" height="114" fill="#0880ea" />
+          <rect x="228" y="4" width="72" height="126" fill="#0880ea" />
+        </svg>
+      </marimo-cell>
+      <p>
+        Total revenue
+        <strong
+          id="total"
+          data-marimo-lens-cell-id="Hbol"
+          data-marimo-lens-selector="summary.revenue"
+          >$4.2M</strong
+        >
+      </p>
+      <section data-marimo-lens-scope="article">
+        <article
+          id="trend"
+          data-marimo-lens-inputs="monthly-result"
+          data-marimo-lens-label="Revenue trend"
+        >
+          <h2>Revenue trend</h2>
+          <svg width="320" height="130" role="img" aria-label="Revenue line">
+            <polyline
+              points="20,110 125,70 220,50 300,15"
+              fill="none"
+              stroke="#0880ea"
+              stroke-width="8"
+            />
+          </svg>
+        </article>
+        <article id="comparison">
+          <h2>Comparison period</h2>
+          <p>January through March</p>
+          <p>Revenue includes refunds recorded in the same month.</p>
+        </article>
+      </section>
+    </main>
+    <div data-marimo-lens-view="revenue">
+      <div id="lens"></div>
+    </div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

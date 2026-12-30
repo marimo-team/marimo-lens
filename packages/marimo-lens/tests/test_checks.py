@@ -6,8 +6,16 @@ import sys
 import textwrap
 
 import pytest
-from marimo_lens import Diagnostic
 from marimo_lens.__main__ import main
+from marimo_lens._adapters.ids import random_ids
+from marimo_lens._core.identity import named_person
+from marimo_lens._core.record.lines import (
+    STANDING_SCHEMA,
+    StandingLine,
+    event_id,
+    serialize_line,
+)
+from marimo_lens.types import Diagnostic
 
 from tests.support.browser import BrowserLens
 from tests.support.factories import selection
@@ -34,14 +42,13 @@ def _dom_selection(
 
 
 def test_a_clean_notebook_has_no_diagnostics(notebook: FakeNotebook) -> None:
-    lens = BrowserLens(record=True, dom_selector="#report")
+    lens = BrowserLens(dom_selector="#report")
     lens.put(_dom_selection("net.total"))
-    with notebook.code_mode():
-        notebook.set("cell-net", "net = sales[sales.amount >= 0]")
-        lens.resolve("selection-1", expected_revision=lens.revision)
-        lens.put(selection(selection_id="s2", label="S2", output_cell_id="cell-chart"))
+    notebook.set("cell-net", "net = sales[sales.amount >= 0]")
+    lens.resolve(lens.requests["selection-1"], summary="Done.")
+    lens.put(selection(selection_id="s2", label="S2", output_cell_id="cell-chart"))
 
-        assert lens.check() == []
+    assert lens.check() == []
 
 
 def test_lv001_flags_a_selected_output_from_a_stale_cell(
@@ -61,6 +68,30 @@ def test_lv001_flags_a_selected_output_from_a_stale_cell(
         "requestId": "selection-1",
     }
     assert "S1" in diagnostic["message"] and "stale" in diagnostic["message"]
+
+
+INTRO = 'mo.md("""\n## Sales\n\nNet sales by month, refunds left out.\n""")'
+
+
+def test_lv001_reads_a_markdown_output_marimo_rendered_at_startup_as_current(
+    notebook: FakeNotebook,
+) -> None:
+    notebook.set("cell-mo", "import marimo as mo")
+    notebook.render_markdown("cell-intro", INTRO)
+    lens = BrowserLens()
+    lens.put(selection(output_cell_id="cell-intro"))
+
+    assert lens.check() == []
+
+
+def test_lv001_flags_a_selected_output_whose_cell_was_edited_since_it_ran(
+    notebook: FakeNotebook,
+) -> None:
+    lens = BrowserLens()
+    lens.put(selection(output_cell_id="cell-chart"))
+    notebook.type("cell-chart", "chart(net, title='Net')")
+
+    assert _codes(lens.check()) == ["LV001", "LV003"]
 
 
 def test_lv002_flags_a_selected_output_from_a_failed_cell(
@@ -91,8 +122,7 @@ def test_lt001_flags_a_source_cell_that_is_gone(notebook: FakeNotebook) -> None:
     lens.put(_dom_selection("net"))
     notebook.delete("cell-net")
 
-    with notebook.code_mode():
-        assert _codes(lens.check()) == ["LT001"]
+    assert _codes(lens.check()) == ["LT001"]
 
 
 def test_lt001_waits_for_a_source_cell_lens_cannot_read(
@@ -101,8 +131,7 @@ def test_lt001_waits_for_a_source_cell_lens_cannot_read(
     lens = BrowserLens(dom_selector="#report")
     lens.put(_dom_selection("net"))
     notebook.set("cell-net", "net = sales[")
-    with notebook.code_mode():
-        lens.context()
+    lens.brief()
 
     assert "LT001" not in _codes(lens.check())
 
@@ -114,8 +143,7 @@ def test_lt002_skips_a_source_cell_that_does_not_parse(
     lens.put(_dom_selection("net"))
     notebook.set("cell-net", "net = sales[")
 
-    with notebook.code_mode():
-        assert "LT002" not in _codes(lens.check())
+    assert "LT002" not in _codes(lens.check())
 
 
 def test_lt002_flags_a_source_selector_its_cell_does_not_define(
@@ -140,10 +168,10 @@ def test_lt002_leaves_descriptive_selectors_alone(notebook: FakeNotebook) -> Non
 def test_lr001_flags_record_lines_lens_cannot_read(
     tmp_path: pathlib.Path, notebook: FakeNotebook
 ) -> None:
-    lens = BrowserLens(record=True)
+    lens = BrowserLens()
     lens.put(selection(output_cell_id="cell-chart"))
-    lens.resolve("selection-1", expected_revision=lens.revision)
-    [record] = tmp_path.rglob("*.jsonl")
+    lens.resolve(lens.requests["selection-1"], summary="Done.")
+    record = tmp_path / "__marimo__" / "lens" / "sales.py.jsonl"
     with record.open("a") as handle:
         handle.write('{"schema": "edited by hand"\n')
 
@@ -153,10 +181,10 @@ def test_lr001_flags_record_lines_lens_cannot_read(
 def test_lr002_reports_a_change_whose_code_the_record_left_out(
     notebook: FakeNotebook,
 ) -> None:
-    lens = BrowserLens(record=True)
+    lens = BrowserLens()
     lens.put(selection(output_cell_id="cell-chart"))
     notebook.set("cell-data", "sales = " + repr("x" * 300_000))
-    lens.resolve("selection-1", expected_revision=lens.revision)
+    lens.resolve(lens.requests["selection-1"], summary="Done.")
 
     [diagnostic] = lens.check()
 
@@ -164,78 +192,68 @@ def test_lr002_reports_a_change_whose_code_the_record_left_out(
 
 
 @pytest.mark.parametrize(
-    ("undo", "undone_by"),
+    ("reversion", "since"),
     [
         ("request", "since S2"),
-        (
-            "edit",
-            "since an edit not yet in the record, such as one for an open request",
-        ),
+        ("edit", "since an unrequested edit at"),
     ],
 )
-def test_lr007_names_what_undid_a_recorded_change(
-    notebook: FakeNotebook, undo: str, undone_by: str
+def test_lr007_names_what_changed_a_recorded_change(
+    notebook: FakeNotebook, reversion: str, since: str
 ) -> None:
-    lens = BrowserLens(record=True)
+    lens = BrowserLens()
     lens.put(selection(selection_id="s1", label="S1", output_cell_id="cell-chart"))
     notebook.set("cell-net", "net = sales[sales.kind != 'refund']")
-    lens.resolve("s1", expected_revision=lens.revision)
-    if undo == "request":
+    lens.resolve(lens.requests["s1"], summary="Done.")
+    if reversion == "request":
         lens.put(selection(selection_id="s2", label="S2", output_cell_id="cell-chart"))
     notebook.set("cell-net", SALES["cell-net"])
-    if undo == "request":
-        lens.resolve("s2", expected_revision=lens.revision)
+    if reversion == "request":
+        lens.resolve(lens.requests["s2"], summary="Done.")
 
     [finding] = lens.check()
 
     assert finding["code"] == "LR007"
-    assert (finding["name"], finding["severity"]) == ("undone-change", "info")
+    assert (finding["name"], finding["severity"]) == ("lost-change", "info")
     assert (finding["cellId"], finding["requestId"]) == ("cell-net", "s1")
-    assert f"no longer holds {undone_by}" in finding["message"]
+    assert f"was removed {since}" in finding["message"]
 
 
 def test_lr003_reports_a_changed_cell_that_is_gone(notebook: FakeNotebook) -> None:
-    lens = BrowserLens(record=True)
+    lens = BrowserLens()
     lens.put(selection(output_cell_id="cell-chart"))
-    with notebook.code_mode():
-        notebook.set("cell-net", "net = sales")
-        lens.resolve("selection-1", expected_revision=lens.revision)
+    notebook.set("cell-net", "net = sales")
+    lens.resolve(lens.requests["selection-1"], summary="Done.")
     notebook.delete("cell-net")
 
-    with notebook.code_mode():
-        assert _codes(lens.check()) == ["LR003"]
+    assert _codes(lens.check()) == ["LR003"]
 
 
-def test_lr003_waits_for_a_cell_lens_cannot_read(
+def test_lr003_waits_for_a_cell_whose_code_does_not_parse(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, notebook: FakeNotebook
 ) -> None:
-    lens = BrowserLens(record=True)
+    lens = BrowserLens()
     lens.put(selection(output_cell_id="cell-chart"))
-    with notebook.code_mode():
-        lens.resolve("selection-1", expected_revision=lens.revision)
+    lens.resolve(lens.requests["selection-1"], summary="Done.")
     lens.close()
-    restarted = FakeNotebook(
+    FakeNotebook(
         monkeypatch, tmp_path / "sales.py", {**SALES, "cell-chart": "chart(net"}
     )
-    lens = BrowserLens(record=True)
-    with restarted.code_mode():
-        lens.context()
+    lens = BrowserLens()
+    lens.brief()
 
-    # Outside code mode, the cell that does not parse is out of reach.
+    # Code that does not parse matches no recorded code by its statements.
     assert _codes(lens.check()) == []
 
 
 def test_lr003_keeps_a_deletion_when_another_cell_is_out_of_reach(
     notebook: FakeNotebook,
 ) -> None:
-    lens = BrowserLens(record=True)
-    request_id = lens.open_request("Explain the net cell", cells=["cell-net"])
-    with notebook.code_mode():
-        lens.resolve(request_id, expected_revision=lens.revision)
+    lens = BrowserLens()
+    request = lens.open_request("Explain the net cell", cells=["cell-net"])
+    lens.resolve(request, summary="Done.")
     notebook.delete("cell-net")
-    with notebook.code_mode():
-        lens.context()
-    # An unrelated cell stops parsing outside code mode.
+    lens.brief()
     notebook.set("cell-data", "sales = load(")
 
     assert _codes(lens.check()) == ["LR003"]
@@ -246,7 +264,7 @@ def test_brief_lists_checks_on_the_current_selection(notebook: FakeNotebook) -> 
     lens.put(selection(output_cell_id="cell-chart"))
     notebook.set("cell-chart", "chart(net, title='Net revenue')")
 
-    brief = lens.context().brief
+    brief = lens.brief()
 
     assert (
         "Checks:\n- LV003 changed-since-selected: S1 was selected before cell "
@@ -288,13 +306,13 @@ def test_cli_checks_a_notebook_file_against_its_record(
 ) -> None:
     path = tmp_path / "sales.py"
     FakeNotebook(monkeypatch, path, dict(SALES))
-    lens = BrowserLens(record=True)
-    request_id = lens.open_request("Keep refunds", cells=["cell-net"])
-    lens.resolve(request_id, expected_revision=lens.revision)
+    lens = BrowserLens()
+    request = lens.open_request("Keep refunds", cells=["cell-net"])
+    lens.resolve(request, summary="Done.")
     path.write_text(NOTEBOOK)
 
     clean = main(["check", str(path)])
-    [record] = tmp_path.rglob("*.jsonl")
+    record = tmp_path / "__marimo__" / "lens" / "sales.py.jsonl"
     with record.open("a") as handle:
         handle.write("not json\n")
     flagged = main(["check", "--json", str(path)])
@@ -314,11 +332,11 @@ def test_cli_finds_the_record_of_a_relative_path_under_a_cache_prefix(
     path = tmp_path / "work" / "sales.py"
     path.parent.mkdir()
     FakeNotebook(monkeypatch, path, dict(SALES))
-    lens = BrowserLens(record=True)
-    request_id = lens.open_request("Keep refunds", cells=["cell-net"])
-    lens.resolve(request_id, expected_revision=lens.revision)
+    lens = BrowserLens()
+    request = lens.open_request("Keep refunds", cells=["cell-net"])
+    lens.resolve(request, summary="Done.")
     path.write_text(NOTEBOOK)
-    [record] = (tmp_path / "cache").rglob("*.jsonl")
+    [record] = (tmp_path / "cache").rglob("sales.py.jsonl")
     with record.open("a") as handle:
         handle.write("not json\n")
     monkeypatch.chdir(path.parent)
@@ -346,17 +364,25 @@ def test_cli_fails_a_record_it_cannot_read(
 
 
 def test_lr006_reports_that_the_oldest_requests_went_unchecked(
-    monkeypatch: pytest.MonkeyPatch, notebook: FakeNotebook
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    from marimo_lens._record import files
+    from marimo_lens._adapters.files import record_file as files
 
-    monkeypatch.setattr(files, "MAX_READ_BYTES", 600)
-    lens = BrowserLens(record=True)
+    path = tmp_path / "sales.py"
+    FakeNotebook(monkeypatch, path, dict(SALES))
+    lens = BrowserLens()
     for index in range(3):
-        request_id = lens.open_request(f"Request {index}")
-        lens.resolve(request_id, expected_revision=lens.revision)
+        request = lens.open_request(f"Request {index}")
+        lens.resolve(request, summary="Done.")
+    path.write_text(NOTEBOOK)
+    monkeypatch.setattr(files, "MAX_READ_BYTES", 600)
 
-    assert _codes(lens.check()) == ["LR006"]
+    main(["check", "--json", str(path)])
+
+    codes = [json.loads(line)["code"] for line in capsys.readouterr().out.splitlines()]
+    assert codes == ["LR006"]
 
 
 def test_cli_reports_a_file_marimo_cannot_load(
@@ -367,3 +393,46 @@ def test_cli_reports_a_file_marimo_cannot_load(
 
     assert main(["check", str(path)]) == 2
     assert "marimo cannot load" in capsys.readouterr().err
+
+
+def test_lr009_reports_standings_recorded_apart(
+    tmp_path: pathlib.Path, notebook: FakeNotebook
+) -> None:
+    lens = BrowserLens()
+    lens.put(selection(output_cell_id="cell-chart"))
+    lens.resolve(lens.requests["selection-1"], summary="Done.")
+    # A union merge of two branches keeps each branch's standing, and
+    # neither supersedes the other.
+    record = tmp_path / "__marimo__" / "lens" / "sales.py.jsonl"
+    with record.open("ab") as handle:
+        for name, standing in (("Ana", "confirmed"), ("Ben", "withdrawn")):
+            handle.write(
+                serialize_line(
+                    StandingLine.model_validate(
+                        {
+                            "schema": STANDING_SCHEMA,
+                            "id": event_id(random_ids),
+                            "request": "selection-1",
+                            "standing": standing,
+                            "author": named_person(name),
+                            "at": "2026-10-21T11:00:00+00:00",
+                        }
+                    )
+                )
+            )
+
+    [diagnostic] = lens.check()
+
+    assert (diagnostic["code"], diagnostic["requestId"]) == ("LR009", "selection-1")
+    assert "Ana said confirmed. Ben said withdrawn." in diagnostic["message"]
+
+
+def test_lv003_reads_source_the_host_withheld_at_selection_as_unknown(
+    notebook: FakeNotebook,
+) -> None:
+    notebook.withhold("cell-chart")
+    lens = BrowserLens()
+    lens.put(selection(output_cell_id="cell-chart"))
+    notebook.reveal("cell-chart")
+
+    assert lens.check() == []

@@ -1,0 +1,9 @@
+{
+  "notebook": {
+    "keeps": "notebook",
+    "path": "__marimo__/lens/sales.py.jsonl"
+  },
+  "session": {
+    "keeps": "session"
+  }
+}

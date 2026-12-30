@@ -8,16 +8,17 @@ import zlib
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from marimo_lens import LensContext, LensReferences, RecordedRequest
-from marimo_lens._context.build import standalone_text
-from marimo_lens._notebook.snapshot import RuntimeCell, RuntimeSnapshot
-from marimo_lens._record.lines import (
-    OpenRequest,
-    RecordHealth,
-    RecordLine,
-    build_line,
-)
-from marimo_lens._selection.references import build_references
+import pytest
+from marimo_lens._adapters.ids import random_ids
+from marimo_lens._core.errors import LensError
+from marimo_lens._core.notebook.document import Document, DocumentCell
+from marimo_lens._core.notebook.snapshot import RuntimeCell, RuntimeSnapshot
+from marimo_lens._core.png import PngBytes
+from marimo_lens._core.record.build import OpenRequest, build_resolved
+from marimo_lens._core.record.cells import CodeTable
+from marimo_lens._core.record.lines import ResolvedLine, Written, event_id
+from marimo_lens._core.record.status.rows import RecordStatus
+from marimo_lens.types import RecordedEdit, RecordedRequest
 
 
 def png(width: int = 2, height: int = 2) -> bytes:
@@ -34,6 +35,25 @@ def png(width: int = 2, height: int = 2) -> bytes:
             _chunk(b"IEND", b""),
         ]
     )
+
+
+def start_capture(lens: Any, cell: object) -> None:
+    """Ask for a cell image the browser has not sent yet."""
+
+    with pytest.raises(LensError) as raised:
+        lens.cell_image(cell)
+    assert raised.value.code == "capture_pending"
+
+
+def marimo_mime(value: bytes | None) -> tuple[str, str]:
+    """Return the MIME type and data marimo renders for Lens PNG bytes.
+
+    marimo formats a value through its `_display_()` result's `_mime_()`
+    before any formatter registered for the value's type.
+    """
+
+    assert isinstance(value, PngBytes)
+    return value._display_()._mime_()
 
 
 def snapshot_metadata(
@@ -113,9 +133,9 @@ def cell(
     )
 
 
-def snapshot(
-    *cells: RuntimeCell,
-) -> RuntimeSnapshot:
+def snapshot(*cells: RuntimeCell, complete: bool = True) -> RuntimeSnapshot:
+    """The notebook as a kernel Lens follows sees it: every cell, unless not `complete`."""
+
     return RuntimeSnapshot(
         available=True,
         filename="/workspace/demo.py",
@@ -123,52 +143,27 @@ def snapshot(
         available_cell_ids=frozenset(cell.id for cell in cells),
         cells=tuple(cells),
         controls=(),
+        complete=complete,
     )
 
 
-def build_context(
-    runtime: RuntimeSnapshot,
-    selections: Sequence[Mapping[str, Any]],
-    *,
-    revision: int,
-    current_selection_id: str | None,
-) -> tuple[LensReferences, str]:
-    """Return the references and text an unsaved notebook's Lens builds."""
+def document(cells: Mapping[str, str] | RuntimeSnapshot) -> Document:
+    """The host document of these cells, each named by ID to its code."""
 
-    references = build_references(
-        runtime,
-        selections,
-        revision=revision,
-        current_selection_id=current_selection_id,
-        record=RecordHealth(
-            "unsaved", "The notebook has no file name yet."
-        ).reference(),
-        code_hashes={},
+    codes = (
+        {cell.id: cell.code for cell in cells.cells}
+        if isinstance(cells, RuntimeSnapshot)
+        else cells
     )
-    return references, standalone_text(runtime, selections, current_selection_id)
-
-
-def lens_context(
-    references: Mapping[str, object],
-    *,
-    text: str = "",
-    brief: str = "",
-    images: Mapping[str, bytes] | None = None,
-    history: Sequence[RecordedRequest] = (),
-) -> LensContext:
-    """Return a context with fixed references, as a code-mode fake would."""
-
-    return LensContext._create(
-        references=references,
-        request=None,
-        text=lambda: text,
-        brief=lambda: brief,
-        history=lambda _cell_ids: list(history),
-        images=images or {},
+    return Document(
+        cells={
+            cell_id: DocumentCell(cell_id, code, None, f"etag-{cell_id}", code)
+            for cell_id, code in codes.items()
+        }
     )
 
 
-def record_line(
+def resolution(
     request_id: str,
     before: Mapping[str, str] | RuntimeSnapshot,
     after: Mapping[str, str] | RuntimeSnapshot,
@@ -176,39 +171,87 @@ def record_line(
     kernel: str = "a" * 16,
     resolved_at: str = "2026-10-21T10:01:00+00:00",
     trace: tuple[str, ...] = (),
-) -> RecordLine:
-    """Return the line of a chat request whose cells went from ``before`` to ``after``.
+) -> Written:
+    """Return the resolution of a chat request whose cells went from `before` to `after`.
 
-    A mapping names each cell's code. The line keeps the code of the ``trace``
-    cells it pointed at.
+    A mapping names each cell's code. `Written.lines` holds the one resolved
+    line, and `Written.codes` every code text it names, including the code of
+    the `trace` cells it pointed at.
     """
 
-    def notebook(cells: Mapping[str, str] | RuntimeSnapshot) -> RuntimeSnapshot:
-        if isinstance(cells, RuntimeSnapshot):
-            return cells
-        return snapshot(*(cell(cell_id, code=code) for cell_id, code in cells.items()))
-
-    return build_line(
+    return build_resolved(
         OpenRequest(
             id=request_id,
             channel="chat",
             note="Change it",
             opened_at="2026-10-21T10:00:00+00:00",
             cell_ids=trace,
-            baseline=notebook(before),
+            baseline=document(before),
+            opening=event_id(random_ids),
         ),
-        notebook(after),
+        document(after),
+        unfollowed=None,
         kernel=kernel,
         resolved_at=resolved_at,
+        resolved_by=None,
         revision=1,
         summary=None,
+        shape=lambda code: CodeTable().facts(code).shape,
+        ids=random_ids,
     )
 
 
-def record_lines(notebook: pathlib.Path) -> list[dict[str, Any]]:
-    """Return the record lines Lens wrote for the notebook file ``notebook``."""
+def status_of(
+    written: Sequence[Written],
+    snapshot: RuntimeSnapshot,
+    *,
+    kernel: str | None,
+    codes: CodeTable | None = None,
+) -> RecordStatus:
+    """Return the status of `written` lines, with every code text they name."""
 
-    path = notebook.parent / "__marimo__" / "lens" / f"{notebook.name}.jsonl"
+    return RecordStatus(
+        [
+            line
+            for item in written
+            for line in item.lines
+            if isinstance(line, ResolvedLine)
+        ],
+        snapshot,
+        texts={
+            address: text for item in written for address, text in item.codes.items()
+        },
+        kernel=kernel,
+        codes=CodeTable() if codes is None else codes,
+    )
+
+
+def record_lines(
+    notebook: pathlib.Path, kind: str = "resolved"
+) -> list[dict[str, Any]]:
+    """Return the `kind` lines of the record Lens wrote for the notebook file `notebook`.
+
+    `kind` names a record schema, such as `resolved`, `opened`, or `edit`.
+    """
+
+    folder = notebook.parent / "__marimo__" / "lens"
+    name = "activity" if kind == "edit" else None
+    path = folder / (
+        f"{notebook.name}.jsonl" if name is None else f"{notebook.name}.{name}.jsonl"
+    )
+    return [
+        data for data in _json_lines(path) if data["schema"] == f"marimo-lens.{kind}/2"
+    ]
+
+
+def record_codes(notebook: pathlib.Path) -> dict[str, str]:
+    """Return the code texts the record of the notebook file `notebook` holds, by address."""
+
+    path = notebook.parent / "__marimo__" / "lens" / f"{notebook.name}.codes.jsonl"
+    return {data["address"]: data["text"] for data in _json_lines(path)}
+
+
+def _json_lines(path: pathlib.Path) -> list[dict[str, Any]]:
     if not path.exists():
         return []
     return [
@@ -225,3 +268,9 @@ def _chunk(kind: bytes, data: bytes) -> bytes:
         + data
         + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
     )
+
+
+def requested(rows: Sequence[RecordedRequest | RecordedEdit]) -> list[RecordedRequest]:
+    """The resolved requests among `history()` rows, leaving out edits."""
+
+    return [row for row in rows if row["channel"] != "edit"]

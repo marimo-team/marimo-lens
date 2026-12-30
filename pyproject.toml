@@ -4,16 +4,22 @@ members = ["packages/marimo-lens"]
 [dependency-groups]
 dev = [
   "basedpyright>=1.40.2",
-  "marimo>=0.25.2",
+  "marimo[recommended]>=0.26.1",
   "pyrefly>=1.5.1",
   "pytest>=9.2",
   "ruff>=0.17.6",
   "ty>=1.1",
+  "tzdata>=2026.1; sys_platform == 'win32'",
+  "types-psutil>=7.2.2.20261122",
 ]
 
 [tool.uv]
 exclude-newer = "3 days"
 exclude-newer-package = { agent-plugins = false, marimo = false, ty = false }
+
+[tool.pytest]
+testpaths = ["packages/marimo-lens/tests"]
+strict_markers = true
 
 [tool.ruff]
 target-version = "py311"
@@ -38,3 +44,4 @@ search-path = ["packages/marimo-lens/src", "packages/marimo-lens"]
 [tool.pyrefly.errors]
 # Boundary normalizers intentionally coerce values after runtime narrowing.
 unnecessary-type-conversion = "ignore"
+

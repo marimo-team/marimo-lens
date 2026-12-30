@@ -1,0 +1,62 @@
+name: marimo compatibility
+"on":
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1"
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    name: marimo ${{ matrix.channel }}
+    runs-on: ${{ vars.CI_RUNNER_MEDIUM || 'ubuntu-latest' }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [minimum, latest, main]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: vp run @marimo-lens/python#build
+      - name: Check out the upstream host
+        if: matrix.channel == 'main'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: marimo-team/marimo
+          ref: main
+          path: upstream
+          persist-credentials: false
+      - name: Build the upstream editor
+        if: matrix.channel == 'main'
+        working-directory: upstream
+        run: |
+          pnpm install --frozen-lockfile
+          make fe
+      - name: Select the host for Python and browser tests
+        env:
+          CHANNEL: ${{ matrix.channel }}
+        run: |
+          case "$CHANNEL" in
+            minimum)
+              uv pip compile --no-deps --no-annotate --resolution lowest packages/marimo-lens/pyproject.toml |
+                grep '^marimo==' > "$RUNNER_TEMP/minimum.txt"
+              uv pip install 'marimo[recommended]' --constraint "$RUNNER_TEMP/minimum.txt"
+              ;;
+            latest) uv pip install --upgrade-package marimo 'marimo[recommended]' ;;
+            main) uv pip install './upstream[recommended]' ;;
+          esac
+          uv pip check
+          uv pip show marimo
+          echo "UV_NO_SYNC=1" >> "$GITHUB_ENV"
+      - name: Test mounting, graph reads, streams and agent messages
+        run: uv run pytest -q packages/marimo-lens/tests/test_{mount,runtime,control_state,host,follower}.py
+      - name: Test reruns, selection, capture and delivery in Chromium
+        working-directory: apps/e2e
+        run: |
+          pnpm exec playwright install --with-deps --only-shell chromium
+          pnpm exec playwright test --project=editor mount.spec.ts editor.spec.ts
+      - name: Compare shared examples with the upstream protocol
+        if: matrix.channel == 'main'
+        run: uv run python tests/host-protocol/check.py upstream

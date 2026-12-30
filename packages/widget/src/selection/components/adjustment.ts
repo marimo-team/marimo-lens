@@ -53,7 +53,9 @@ export function usePointerAdjustment({
 
   const end = () => {
     const current = press.current;
-    if (current) releaseAdjustment(current.cancel);
+    if (current) {
+      releaseAdjustment(current.cancel);
+    }
     press.current = null;
     preview(null);
     // A press that ends, committed or canceled, must not also click the control.
@@ -66,26 +68,29 @@ export function usePointerAdjustment({
     x: event.clientX - start.startX,
     y: event.clientY - start.startY,
   });
-  const releaseCapture = (target: Element, pointerId: number) => {
-    if (target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId);
-  };
 
   /** Whether `event` is the click that follows a pointer press that already ended. */
   const endsPress = (event: MouseEvent) => {
-    if (event.detail === 0 || !ended.current) return false;
+    if (event.detail === 0 || !ended.current) {
+      return false;
+    }
     ended.current = false;
     return true;
   };
   const handlers = {
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
-      if (disabled || event.button !== 0 || press.current) return;
+      if (disabled || event.button !== 0 || press.current) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       const target = event.currentTarget;
       target.setPointerCapture(event.pointerId);
       const cancel = () => {
         const current = press.current;
-        if (!current || current.cancel !== cancel) return;
+        if (!current || current.cancel !== cancel) {
+          return;
+        }
         releaseCapture(target, current.pointerId);
         end();
       };
@@ -100,17 +105,23 @@ export function usePointerAdjustment({
     },
     onPointerMove: (event: PointerEvent<HTMLElement>) => {
       const current = press.current;
-      if (!current || current.pointerId !== event.pointerId) return;
+      if (!current || current.pointerId !== event.pointerId) {
+        return;
+      }
       const moved = offset(event, current);
       if (!current.moved && Math.hypot(moved.x, moved.y) >= threshold) {
         current.moved = true;
         onDragStart?.();
       }
-      if (current.moved) preview(moved);
+      if (current.moved) {
+        preview(moved);
+      }
     },
     onPointerUp: (event: PointerEvent<HTMLElement>) => {
       const current = press.current;
-      if (!current || current.pointerId !== event.pointerId) return;
+      if (!current || current.pointerId !== event.pointerId) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       releaseCapture(event.currentTarget, event.pointerId);
@@ -120,4 +131,10 @@ export function usePointerAdjustment({
     onPointerCancel: end,
   };
   return { endsPress, handlers };
+}
+
+function releaseCapture(target: Element, pointerId: number) {
+  if (target.hasPointerCapture(pointerId)) {
+    target.releasePointerCapture(pointerId);
+  }
 }
