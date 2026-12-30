@@ -233,6 +233,7 @@ describe("notebook DOM layout subscriptions", () => {
       scale: 1,
       onresize: null,
       onscroll: null,
+      onscrollend: null,
     }) satisfies VisualViewport;
     Object.defineProperty(window, "visualViewport", {
       configurable: true,

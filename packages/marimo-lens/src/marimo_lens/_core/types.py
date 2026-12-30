@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Literal, NewType, TypeAlias, TypedDict
-
-from typing_extensions import NotRequired
+from typing import Literal, NewType, NotRequired, TypeAlias, TypedDict
 
 
 class RecordReference(TypedDict):

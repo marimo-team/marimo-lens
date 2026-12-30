@@ -42,7 +42,7 @@ features:
 <llm-exclude>
 
 ```marimo-config
-requires-python = ">=3.10,<3.15"
+requires-python = ">=3.11,<3.16"
 dependencies = [
     "marimo",
     "marimo-lens",

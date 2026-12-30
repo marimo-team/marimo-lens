@@ -98,7 +98,7 @@ uv run basedpyright
 ```
 
 Basedpyright checks the Python package, tests, examples, and scripts in standard
-mode against Python 3.10. Warnings fail the check.
+mode against Python 3.11. Warnings fail the check.
 
 ## Contract-to-test map
 
@@ -275,7 +275,7 @@ flowchart LR
     changes --> package[Package]
     changes --> release[Release contracts]
     release --> provenance[Preview provenance]
-    browser --> python[Python 3.10–3.14]
+    browser --> python[Python 3.11–3.15]
     browser --> e2e[Notebook E2E]
     quality --> required
     python --> required
@@ -292,8 +292,8 @@ flowchart LR
 - **Browser assets** builds the Python widget resources once and uploads them
   as the `browser-assets` artifact. The Python matrix and Notebook E2E jobs
   consume that artifact.
-- **Python** tests the public package on Python 3.10 through 3.14 on Linux and
-  Python 3.12 on Windows.
+- **Python** tests the public package on Python 3.11 through 3.15 on Linux and
+  Python 3.15 on Windows.
 - **JavaScript** tests and builds the protocol, image-capture, and widget packages
   on Linux and Windows.
 - **Notebook E2E** installs Chromium and runs `pnpm test:e2e` on Linux and

@@ -6,10 +6,9 @@ import threading
 from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from types import MappingProxyType
-from typing import TypeGuard, cast
+from typing import Self, TypeGuard, cast
 
 from pydantic import ValidationError
-from typing_extensions import Self
 
 from .._core.bounds import CELL_ID_ADAPTER, REVISION_ADAPTER
 from .._core.errors import LensError
