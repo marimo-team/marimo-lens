@@ -154,8 +154,8 @@ private when they should not become public notebook definitions.
 
 The compiler pre-renders each page's cells at build time with the workspace
 `marimo-lens` package, so the Vite+ build task in `apps/docs/vite.config.ts`
-depends on the Python browser-resource build. `make docs`, `pnpm docs:build`,
-and recursive builds run it before VitePress, and `make docs-serve` builds the
+depends on the Python browser-resource build. `vp run docs:build`
+runs it before VitePress, and `vp run docs:dev` builds the
 same resources before starting the dev server. The build task forwards
 `BASE_PATH` and includes it in its cache key. Pull requests build under
 `/marimo-lens` to exercise repository-path deployment.
@@ -185,35 +185,34 @@ Interactive affordances must remain understandable without hover.
 Serve with live reload:
 
 ```sh
-make docs-serve
+vp run docs:dev
 ```
 
 [Portless](https://portless.sh/) assigns the server port and prints a stable
 `.localhost` URL. With the default HTTPS proxy, the main checkout uses
 `https://docs.marimo-lens.localhost/`, while linked worktrees add the branch
 name as a subdomain. Portless may request administrator access on first use to
-trust its local certificate and bind port `443`. The target removes `BASE_PATH`
-from the process so local development uses `/`.
+trust its local certificate and bind port `443`. Leave `BASE_PATH` unset so local development uses `/`.
 
 Build the default site:
 
 ```sh
-make docs
+vp run docs:build
 ```
 
 Build with a repository-style base path when checking deployment links:
 
 ```sh
-BASE_PATH=marimo-lens make docs
+BASE_PATH=marimo-lens vp run docs:build
 ```
 
 Preview an existing build with:
 
 ```sh
-pnpm docs:preview
+pnpm --filter @marimo-lens/docs preview
 ```
 
-Use `BASE_PATH=marimo-lens pnpm docs:preview` when previewing a build made with
+Use `BASE_PATH=marimo-lens pnpm --filter @marimo-lens/docs preview` when previewing a build made with
 that base path. The preview server reads the same configuration as the build.
 
 The VitePress output directory is `apps/docs/.vitepress/dist/`.
@@ -242,9 +241,9 @@ compiler, not Lens.
 
 `BASE_PATH` reaches `apps/docs/.vitepress/config.mts`. The config normalizes it
 and sets the VitePress base. GitHub Pages obtains the deployment base from
-`actions/configure-pages` and passes it to `make docs`.
+`actions/configure-pages` and passes it to `vp run docs:build`.
 
-The Pages workflow currently verifies selected HTML routes and relative asset
+The CI docs job verifies selected HTML routes and relative asset
 links. New routes, navigation changes, and custom assets need direct rendered
 inspection in addition to the workflow check.
 
@@ -252,7 +251,7 @@ inspection in addition to the workflow check.
 
 For every public-doc change:
 
-1. Run `make docs`.
+1. Run `vp run docs:build`.
 2. Confirm every changed page and expected generated Markdown view exists in
    `apps/docs/.vitepress/dist/`.
 3. Check relative links and heading fragments from the authored Markdown.
@@ -265,7 +264,7 @@ For every public-doc change:
 9. Inspect `llms.txt`, `llms-full.txt`, and the generated page Markdown for a
    coherent static explanation.
 10. Build once with a nonempty `BASE_PATH` after route or asset changes.
-11. Run `pnpm check` and `git diff --check`.
+11. Run `vp run format:check`, `vp run lint` and `git diff --check`.
 
 For internal-page changes:
 
@@ -275,7 +274,7 @@ For internal-page changes:
    repository.
 4. Run the project prose checker when one is available in the contributor
    environment.
-5. Run `pnpm check` because the root check includes `development_docs/`.
+5. Run `vp run format:check`, which includes `development_docs/`.
 
 ## Update documentation after source changes
 

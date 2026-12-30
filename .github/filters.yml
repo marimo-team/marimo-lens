@@ -1,120 +1,37 @@
-ci_control: &ci_control
-  - .gitattributes
-  - .github/filters.yml
-  - .github/workflows/ci.yml
-  - Makefile
-  - .github/actions/setup-js/**
-pages_control: &pages_control
-  - .gitattributes
-  - .github/filters.yml
-  - .github/workflows/pages.yml
-  - Makefile
-  - .github/actions/setup-js/**
-browser_bundle: &browser_bundle
+javascript:
+  - .github/**
   - package.json
-  - pnpm-lock.yaml
-  - pnpm-workspace.yaml
+  - pnpm-*.yaml
   - tsconfig.json
-  - packages/*/tsconfig.json
-  - packages/marimo-lens/build.mjs
-  - packages/marimo-lens/package.json
-  - packages/image-capture/package.json
-  - packages/image-capture/src/**
-  - packages/protocol/package.json
-  - packages/protocol/src/**
-  - packages/widget/package.json
-  - packages/widget/src/**
+  - "*.ts"
+  - packages/**
   - patches/**
-python_inputs: &python_inputs
-  - *ci_control
-  - .python-version
-  - pyproject.toml
-  - uv.lock
+lens: &lens
+  - .github/**
+  - packages/**
   - examples/**
-  - packages/marimo-lens/pyproject.toml
-  - packages/marimo-lens/src/**
-  - packages/marimo-lens/tests/**
-  - skills/marimo-lens/**
-frontend_inputs: &frontend_inputs
-  - *ci_control
-  - package.json
-  - pnpm-lock.yaml
-  - pnpm-workspace.yaml
-  - tsconfig.json
-  - vite.config.ts
-  - packages/image-capture/**
-  - packages/marimo-lens/build.mjs
-  - packages/marimo-lens/package.json
-  - packages/protocol/**
-  - packages/widget/**
-  - patches/**
-pages:
-  - *pages_control
+  - skills/**
+  - "*.toml"
+  - "*.lock"
   - .python-version
+  - plugin.json
+  - package.json
+  - pnpm-*.yaml
+  - patches/**
+  - "*.ts"
+  - README.md
+python:
+  - *lens
+  - docs/**
+e2e:
+  - *lens
+  - apps/e2e/**
+docs:
+  - *lens
   - apps/docs/**
   - docs/**
-  - pyproject.toml
-  - tsconfig.json
-  - uv.lock
-  - vite.config.ts
-  - packages/marimo-lens/pyproject.toml
-  - packages/marimo-lens/src/**
-  - *browser_bundle
-quality:
-  - "**"
-  - "!README.md"
-  - "!AGENTS.md"
-  - "!CLAUDE.md"
-  - "!CONTRIBUTING.md"
-  - "!LICENSE"
-  - "!SECURITY.md"
-  - "!apps/docs/**/*.md"
-  - "!apps/docs/public/**"
-  - "!development_docs/**"
-  - "!docs/**"
-  - "!packages/marimo-lens/LICENSE"
-  - "!packages/marimo-lens/README.md"
-  - "!skills/marimo-lens/**"
-python_contracts:
-  - *python_inputs
-  - *browser_bundle
-frontend_contracts:
-  - *frontend_inputs
-distribution:
-  - *ci_control
-  - .python-version
-  - package.json
-  - plugin.json
-  - pnpm-lock.yaml
-  - pnpm-workspace.yaml
-  - pyproject.toml
-  - uv.lock
-  - packages/marimo-lens/LICENSE
-  - packages/marimo-lens/README.md
-  - packages/marimo-lens/hatch_build.py
-  - packages/marimo-lens/pyproject.toml
-  - packages/marimo-lens/src/**
-  - scripts/verify_release.py
-  - scripts/release.sh
-  - .github/workflows/publish.yml
-  - skills/marimo-lens/**
-  - *browser_bundle
-release_contracts:
-  - *ci_control
-  - .github/workflows/pages.yml
-  - .python-version
-  - pyproject.toml
-  - uv.lock
-  - .github/workflows/publish.yml
-  - development_docs/release.md
-  - scripts/preview-provenance.mjs
-  - scripts/preview-version.sh
-  - scripts/publish-preview.sh
-  - scripts/require-preview-checks.sh
-  - scripts/tests/**
-e2e:
-  - *python_inputs
-  - *browser_bundle
-  - apps/e2e/**
-  - .github/actions/setup-browser/**
-  - .github/workflows/publish.yml
+release:
+  - *lens
+  - scripts/**
+  - LICENSE
+  - .release.json

@@ -27,10 +27,8 @@ dev = [
     { name = "marimo", specifier = ">=0.25.2" },
     { name = "pyrefly", specifier = ">=1.5.1" },
     { name = "pytest", specifier = ">=9.2" },
-    { name = "pyyaml", specifier = ">=6" },
     { name = "ruff", specifier = ">=0.17.6" },
     { name = "ty", specifier = ">=1.1" },
-    { name = "types-pyyaml", specifier = ">=6" },
 ]
 
 [[package]]
@@ -1217,15 +1215,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/6f/37/485709f747d87f50bb7ba2205630d5d39eac36808a3882e14f2f656534a8/ty-1.1.0-py3-none-win32.whl", hash = "sha256:07d7c93a1fce0bca9c83017ffd008b79ef00be3671c089c25d14c1b114230b86", size = 14597588, upload-time = "2026-12-03T11:10:17.738Z" },
     { url = "https://files.pythonhosted.org/packages/9c/72/8a96c7d260d1280980b0bcc7719e20bdb272423e3568b4a73aa45d55fcf4/ty-1.1.0-py3-none-win_amd64.whl", hash = "sha256:614dbd92f4c454adbe4783e3704db209d5045661f2b0fc270a7b023a574ecfef", size = 15499057, upload-time = "2026-12-03T11:10:20.389Z" },
     { url = "https://files.pythonhosted.org/packages/e4/fa/f80643f28978ebc9392e0e758cc8ef10cdaa3294930136421ed3074bf3ab/ty-1.1.0-py3-none-win_arm64.whl", hash = "sha256:c417b4847e459848a0120d643beaba8f131e186981567ede656ee767d88f1350", size = 14716575, upload-time = "2026-12-03T11:10:23.889Z" },
-]
-
-[[package]]
-name = "types-pyyaml"
-version = "6.0.12.20261223"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/18/79/df1a3d7e28a50ff7410984c9b816030689afa559ae8f37f28f52b7a0e520/types_pyyaml-6.0.12.20261223.tar.gz", hash = "sha256:f5aaa733554cdeaa0095d8a4681ac931c11b5966a0f97341f99c94e4a6f4e640", size = 19479, upload-time = "2026-12-23T07:58:42.894Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/11/69/70598298f3ac640ab863b683593baa96feb03c4f35776e5a7e7f081c75d0/types_pyyaml-6.0.12.20261223-py3-none-any.whl", hash = "sha256:44e1b677c9ef8ef5aec744fcba218e7dc44e3d950ada971fdcbe447f617b46be", size = 21500, upload-time = "2026-12-23T07:58:42.211Z" },
 ]
 
 [[package]]

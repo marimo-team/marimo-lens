@@ -296,7 +296,7 @@ change:
 9. Update selection-state, context, agent, or host tests affected by the new
    behavior.
 10. Update public API documentation when a user-visible contract changed.
-11. Rebuild browser resources and run `make package`.
+11. Rebuild browser resources and run `vp run package`.
 
 Increment the exact protocol version when an old browser bundle and new Python
 package could interpret the same message differently. Update every version

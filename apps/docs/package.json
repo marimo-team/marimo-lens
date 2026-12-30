@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "portless",
     "dev:app": "vitepress dev",
     "preview": "vitepress preview",
     "typecheck": "tsc -p tsconfig.json --noEmit"

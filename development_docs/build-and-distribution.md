@@ -41,7 +41,7 @@ is the `marimo-lens` Python distribution.
 
 The docs app declares `@marimo-lens/python` as a workspace build dependency.
 Its Vite+ build task in `apps/docs/vite.config.ts` depends on
-`@marimo-lens/python#build`. Both `pnpm docs:build` and recursive workspace
+`@marimo-lens/python#build`. Both `vp run docs:build` and recursive workspace
 builds therefore produce browser resources before compiling interactive cells.
 
 The root Vite+ configuration owns workspace formatting, linting, type-aware
@@ -50,7 +50,7 @@ dependencies and scripts used by that package.
 
 ## Browser bundle
 
-`packages/marimo-lens/build.mjs` runs esbuild with:
+`packages/marimo-lens/build.ts` runs esbuild with:
 
 - `packages/widget/src/widget.tsx` as the entry point.
 - ESM output.
@@ -111,15 +111,15 @@ inventory and complete core skill through native module help. Its empty
 `__all__` keeps the briefing compact. `marimo_lens.agent` owns the public Python
 API and its method documentation.
 
-## `make package`
+## `vp run package`
 
 Run:
 
 ```sh
-make package
+vp run package
 ```
 
-The target performs these steps:
+The task performs these steps:
 
 1. Deletes and recreates the ignored root `dist/` artifact directory.
 2. Builds the Python browser resources.
@@ -127,7 +127,7 @@ The target performs these steps:
 4. Checks both archives with Twine.
 5. Builds a second wheel from the source distribution.
 6. Installs each wheel in a fresh isolated uv environment.
-7. Runs `scripts/verify_release.py` against both installations.
+7. Runs `packages/marimo-lens/tests/smoke_installed.py` against both installations.
 
 The command can access Python package indexes for build and verification
 dependencies. It applies the repository uv age gate while allowing the explicit
@@ -148,7 +148,7 @@ inputs required to reconstruct an installable wheel.
 
 ## Installed verification
 
-`scripts/verify_release.py` checks:
+`packages/marimo-lens/tests/smoke_installed.py` checks:
 
 - Installed distribution version and `marimo_lens.__version__` parity.
 - Required `agent-plugins` metadata.
@@ -168,27 +168,27 @@ generated browser source handles a Lens message.
 
 ## Generated paths
 
-| Path                                           | Owner                       | Git status                             |
-| ---------------------------------------------- | --------------------------- | -------------------------------------- |
-| `packages/protocol/dist/`                      | Protocol package build      | Ignored                                |
-| `packages/image-capture/dist/`                 | Image-capture package build | Ignored                                |
-| `packages/widget/dist/`                        | Widget package build        | Ignored                                |
-| `packages/marimo-lens/src/marimo_lens/static/` | Python browser build        | Ignored                                |
-| `apps/docs/.vitepress/dist/`                   | Documentation build         | Ignored by the root `.gitignore`       |
-| `dist/`                                        | Python package target       | Ignored and replaced by `make package` |
+| Path                                           | Owner                       | Git status                               |
+| ---------------------------------------------- | --------------------------- | ---------------------------------------- |
+| `packages/protocol/dist/`                      | Protocol package build      | Ignored                                  |
+| `packages/image-capture/dist/`                 | Image-capture package build | Ignored                                  |
+| `packages/widget/dist/`                        | Widget package build        | Ignored                                  |
+| `packages/marimo-lens/src/marimo_lens/static/` | Python browser build        | Ignored                                  |
+| `apps/docs/.vitepress/dist/`                   | Documentation build         | Ignored by the root `.gitignore`         |
+| `dist/`                                        | Python package task         | Ignored and replaced by `vp run package` |
 
 Generated artifacts are evidence, not editing surfaces. Rebuild them through
 their owning command.
 
 ## Build commands
 
-| Outcome                                           | Command                                   |
-| ------------------------------------------------- | ----------------------------------------- |
-| Build all workspace packages and docs             | `pnpm build`                              |
-| Build the Python browser resources                | `pnpm --filter @marimo-lens/python build` |
-| Watch the Python browser resources                | `pnpm dev`                                |
-| Build public documentation with browser resources | `make docs`                               |
-| Build and validate Python archives                | `make package`                            |
+| Outcome                                           | Command                            |
+| ------------------------------------------------- | ---------------------------------- |
+| Build all workspace packages and docs             | `vp run build`                     |
+| Build the Python browser resources                | `vp run @marimo-lens/python#build` |
+| Watch the Python browser resources                | `vp run @marimo-lens/python#dev`   |
+| Build public documentation with browser resources | `vp run docs:build`                |
+| Build and validate Python archives                | `vp run package`                   |
 
 ## Change checklist
 
@@ -198,8 +198,8 @@ change:
 1. Update the source owner and its focused tests.
 2. Build the Python browser resources.
 3. Run Python bundle and package tests.
-4. Run `make check`.
-5. Run `make package`.
+4. Run `vp run ready`.
+5. Run `vp run package`.
 6. Inspect the direct wheel, source distribution, and rebuilt wheel paths.
 7. Confirm the worktree contains no generated noise.
 

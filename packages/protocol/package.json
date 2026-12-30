@@ -13,7 +13,8 @@
   "scripts": {
     "build": "vp pack",
     "check": "vp check",
-    "test": "vp test"
+    "test": "vp test",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "valibot": "catalog:"

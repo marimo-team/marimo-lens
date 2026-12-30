@@ -355,7 +355,7 @@ Before changing the `html-to-image` version or patch:
 5. Rebuild the Python widget resources.
 6. Capture normal output, scrolled output, same-origin iframe output, open
    shadow content, and a cross-origin failure in a real browser.
-7. Run `make package` to prove the patched dependency reaches the distribution
+7. Run `vp run package` to prove the patched dependency reaches the distribution
    build.
 
 Do not remove the patch because jsdom tests pass against one ambient document.

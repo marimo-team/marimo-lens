@@ -14,7 +14,8 @@
   "scripts": {
     "build": "vp pack",
     "check": "vp check",
-    "test": "vp test"
+    "test": "pnpm exec vp test run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@marimo-lens/protocol": "workspace:*",

@@ -1,9 +1,12 @@
 {
   "repository": "marimo-team/marimo-lens",
   "files": ["packages/marimo-lens/pyproject.toml", "uv.lock"],
-  "command": ["./scripts/release.sh"],
+  "command": ["gh", "release-control", "request"],
   "docs": "RELEASING.md",
-  "checks": [["uv", "lock", "--check"]],
-  "metadata": ["python3", "scripts/release-metadata.py"],
-  "prepare": ["bash", "scripts/prepare-release.sh"]
+  "checks": [
+    ["uv", "lock", "--check"],
+    ["node", "scripts/version.ts"]
+  ],
+  "metadata": ["node", "scripts/version.ts"],
+  "prepare": ["node", "scripts/version.ts", "set"]
 }
