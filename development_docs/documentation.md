@@ -62,20 +62,25 @@ local file.
 
 The compiler pre-renders cells with the workspace `marimo-lens`, run through uv
 from the repository root, so a dependency change can affect the docs build with
-no Markdown change. In the browser, the islands runtime loads Pyodide and
-installs each page's dependencies, where the source of `marimo-lens` depends on
-the command.
+no Markdown change. In the browser, the islands runtime loads
+[Pyodide](https://pyodide.org/) and installs each page's dependencies.
+`marimo-lens` comes from the site itself, as the wheel built from the same
+checkout as the pages. Other dependencies come from Pyodide and PyPI.
 
-| Command             | `marimo-lens` in the browser                                   |
-| ------------------- | -------------------------------------------------------------- |
-| `vp run docs:dev`   | The wheel built from this checkout, which the dev server hosts |
-| `vp run docs:build` | The latest release on PyPI                                     |
+Pages declare plain `"marimo-lens"` in double quotes.
+[`site-wheel.ts`](../apps/docs/.vitepress/site-wheel.ts) publishes the wheel
+under `wheels/<digest>/` and points the requirement of each compiled page at
+that path. The digest comes from the wheel's bytes, so a changed wheel gets a
+new URL while its file name keeps the version that
+[micropip](https://micropip.pyodide.org/) checks.
+[`island.ts`](../apps/docs/.vitepress/theme/island.ts) adds the origin the page
+is open at, which lets one build run on GitHub Pages and on localhost.
 
-[`local-wheel.ts`](../apps/docs/.vitepress/local-wheel.ts) wraps the page
-compiler and points the requirement of a compiled page at the dev server's
-wheel. Pages declare plain `marimo-lens`. After a Python or widget change, run
-`vp run @marimo-lens/python#wheel` and reload the page. Published demos get the
-change with the next release.
+`vp run docs:dev` and `vp run docs:build` both build the wheel first. The build
+fails when `packages/marimo-lens/dist/` holds no wheel or several, or when a
+page uses `marimo-lens` in a live cell and its requirement has another form.
+After a Python or widget change under the dev server, run
+`vp run @marimo-lens/python#wheel` and reload the page.
 
 ## Assets and theme
 
@@ -104,8 +109,8 @@ and bind port 443. Set `PORTLESS_UNPRIVILEGED=1` to serve plain HTTP without it.
 With `--tailscale`, Portless prints an HTTPS address on a free port and removes
 it when the server stops. Preview a base-path build with the same `BASE_PATH`.
 
-The docs build task in `apps/docs/vite.config.ts` depends on the Python browser
-build, forwards `BASE_PATH`, and includes it in its cache key. The config
+The docs build task in `apps/docs/vite.config.ts` depends on the Python wheel and
+forwards `BASE_PATH`. Its cache key includes both. The config
 normalizes `BASE_PATH` into the VitePress base. Pages gets the base from
 `actions/configure-pages`, and pull requests build under `/marimo-lens`. Output
 lands in `apps/docs/.vitepress/dist/`.
@@ -132,7 +137,10 @@ For a public page, check the build and the rendered result together.
    motion, and the console.
 6. Read `llms.txt`, `llms-full.txt`, and the page's Markdown view.
 7. Build with a nonempty `BASE_PATH` after route or asset changes. The CI
-   docs job checks only a few routes and asset links.
+   docs job checks a few routes and asset links, then runs
+   `apps/docs/.vitepress/verify-wheel.ts` to compare the wheel each live page
+   installs with the one the job built. To run it on a local build, pass the
+   build's base as `BASE_PATH=/marimo-lens`.
 8. Run `vp run lint` and `git diff --check`.
 
 For a maintainer-page change, check every relative link and fragment, confirm
