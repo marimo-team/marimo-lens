@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitepress";
 import llmstxt from "vitepress-plugin-llms";
 
-import { localWheel } from "./local-wheel";
+import { siteWheel } from "./site-wheel";
 
 const repository = "https://github.com/marimo-team/marimo-lens";
 const siteUrl = "https://marimo-team.github.io/marimo-lens/";
@@ -27,7 +27,7 @@ mkdirSync(new URL("./cache/", import.meta.url), { recursive: true });
 writeFileSync(new URL("./cache/api.md", import.meta.url), api);
 
 const publicPath = (path: string): string => `${basePath}${path}`;
-const { compile, plugin: localWheelPlugin } = localWheel((request) =>
+const { compile, plugin: siteWheelPlugin } = siteWheel((request) =>
   compileMarimoPage(request, { cacheDir: false, cwd: repositoryRoot, uvCommand: "uv" }),
 );
 const tailscaleUrl = process.env.PORTLESS_TAILSCALE_URL;
@@ -180,7 +180,7 @@ export default defineConfig({
     ];
   },
   vite: {
-    plugins: [...llmsPlugins, localWheelPlugin, marimoVitePress({ compile, cwd: repositoryRoot })],
+    plugins: [...llmsPlugins, siteWheelPlugin, marimoVitePress({ compile, cwd: repositoryRoot })],
     publicDir,
     server: {
       allowedHosts: tailscaleUrl ? [new URL(tailscaleUrl).hostname] : [],

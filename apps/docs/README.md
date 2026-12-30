@@ -25,8 +25,8 @@ Build the static site:
 vp run docs:build
 ```
 
-The dev server gives live examples the `marimo-lens` wheel built from this
-checkout. The static site installs the latest release.
+Both commands build the `marimo-lens` wheel from this checkout and serve it with
+the site, where the live examples install it.
 Generated output appears in `.vitepress/dist/`.
 
 ## Add interactive marimo cells

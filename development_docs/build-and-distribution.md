@@ -30,8 +30,8 @@ plugin.json + skills/marimo-lens -> agent-plugins backend
 | Build the Python browser resources     | `vp run @marimo-lens/python#build` |
 | Rebuild them on every source change    | `vp run @marimo-lens/python#dev`   |
 | Draw the logos and the social card     | `vp run @marimo-lens/brand#build`  |
-| Build the docs with browser resources  | `vp run docs:build`                |
-| Build the wheel for the docs server    | `vp run @marimo-lens/python#wheel` |
+| Build the docs with their wheel        | `vp run docs:build`                |
+| Build the wheel for the docs           | `vp run @marimo-lens/python#wheel` |
 | Build and validate the Python archives | `vp run package`                   |
 
 The root Vite+ configuration owns formatting, linting, type-aware checks, and
@@ -40,9 +40,9 @@ recursive builds. `pnpm exec vp lint .` applies
 and the widget import boundaries.
 Each package manifest owns its dependencies and scripts. The
 docs build task in `apps/docs/vite.config.ts` depends on
-`@marimo-lens/python#build` and `@marimo-lens/brand#build`, so `vp run docs:build`
-and recursive builds produce browser resources and logos before compiling
-interactive cells.
+`@marimo-lens/python#wheel` and `@marimo-lens/brand#build`, so `vp run docs:build`
+and recursive builds produce browser resources, the wheel and logos before
+compiling interactive cells.
 
 ## Browser bundle
 
