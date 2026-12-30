@@ -1,10 +1,11 @@
-import type { Selection } from "@marimo-lens/protocol";
+import type { Delivery, Selection } from "@marimo-lens/protocol";
 
 import { isAgentMark } from "@marimo-lens/protocol";
 import { Check, Trash2 } from "lucide-react";
 import { useId } from "react";
 
 import { useLens } from "@/context/lens-context";
+import { deliveryLabel, deliveryText } from "@/dock/agents";
 import { useNotebookDom } from "@/notebook/notebook-dom-context";
 import { ImageButton } from "@/requests/image-panel";
 import { useSelectionHighlight } from "@/selection/selection-highlight";
@@ -16,6 +17,15 @@ import { IconAction, RowShell } from "@/ui/components/request-row";
 
 import { RelatedRequestsDisclosure } from "./related-requests";
 import { whereText } from "./where-text";
+
+function DeliveryCaption({ state, agent }: Partial<Delivery>) {
+  if (state === "failed") {
+    return "Delivery failed";
+  }
+  return state === "sent" ? (
+    <span>Sent to {agent ? <AgentLabel name={agent} /> : "the agent"}</span>
+  ) : null;
+}
 
 function sentence(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -34,7 +44,9 @@ export function SelectionRow({ selection, now }: { selection: Selection; now: nu
   const elsewhere =
     targetElement(state.targets, selection.id) === null ? whereabouts(selection.target, dom) : null;
   const note = selection.note || "No note added";
+  // An agent at work on the request has it, whatever its delivery said.
   const working = selection.opening === state.workingOpening;
+  const delivery = agent || working ? undefined : state.agents.deliveries[selection.id];
   const { snapshot } = selection;
   const image =
     snapshot.status === "available" || snapshot.status === "outdated"
@@ -61,7 +73,9 @@ export function SelectionRow({ selection, now }: { selection: Selection; now: nu
             <AgentLabel name={selection.author.name} />
           ) : working ? (
             <span data-marimo-lens-working>Working</span>
-          ) : null}
+          ) : (
+            <DeliveryCaption {...delivery} />
+          )}
           {elsewhere === null ? null : (
             <span data-marimo-lens-row-elsewhere>{sentence(elsewhere)}</span>
           )}
@@ -72,7 +86,8 @@ export function SelectionRow({ selection, now }: { selection: Selection; now: nu
       }
       disabled={busy}
       targetId={targetId}
-      label={`${agent ? `Show mark ${selection.label} by ${selection.author.name}` : `${current ? "Current" : "Show"} selection ${selection.label}`}, ${note}${elsewhere === null ? "" : `, ${elsewhere}`}${working ? ", working" : ""}`}
+      status={delivery ? deliveryText(delivery, now) : undefined}
+      label={`${agent ? `Show mark ${selection.label} by ${selection.author.name}` : `${current ? "Current" : "Show"} selection ${selection.label}`}, ${note}${elsewhere === null ? "" : `, ${elsewhere}`}${working ? ", working" : delivery ? `, ${deliveryLabel(delivery)}` : ""}`}
       data-marimo-lens-selection-focus={selection.id}
       image={
         image ? <ImageButton label={selection.label} note={selection.note} image={image} /> : null

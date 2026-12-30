@@ -22,15 +22,15 @@ runtime contracts of `agent-plugins` and marimo, and type checks with ty 1.
 The published package supports Python 3.11 through 3.15 and declares lower
 bounds only. `uv.lock` pins development versions.
 
-| Requirement              | Why                                                                 |
-| ------------------------ | ------------------------------------------------------------------- |
-| `agent-plugins>=0.2.4`   | Packaged resources and Python briefings, and the build backend      |
-| `anywidget>=0.9`         | Widget model and transport                                          |
-| `traitlets>=5`           | Synchronized traits                                                 |
-| `marimo>=0.26.1`         | Runtime, capability discovery, and the notebook stream Lens follows |
-| `pydantic>=2.11`         | Transport validation                                                |
-| `typing-extensions>=4.4` | `TypedDict` shapes pydantic validates before Python 3.12            |
-| `hatchling>=1.26.3`      | Build backend with the package's license metadata                   |
+| Requirement              | Why                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `agent-plugins>=0.2.4`   | Packaged resources and Python briefings, and the build backend                       |
+| `anywidget>=0.9`         | Widget model and transport                                                           |
+| `traitlets>=5`           | Synchronized traits                                                                  |
+| `marimo>=0.26.1`         | Runtime, capability discovery, the notebook stream Lens follows, and agent messaging |
+| `pydantic>=2.11`         | Transport validation                                                                 |
+| `typing-extensions>=4.4` | `TypedDict` shapes pydantic validates before Python 3.12                             |
+| `hatchling>=1.26.3`      | Build backend with the package's license metadata                                    |
 
 Use `uv sync --locked` for the exact environment. Add example and test
 dependencies individually when they need more than the runtime requirements.

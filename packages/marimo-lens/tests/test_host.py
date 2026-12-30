@@ -162,6 +162,7 @@ def _follow(endpoint: Endpoint, observed: Observed) -> Follower:
         lambda: endpoint,
         observed,
         identity=f"lens-test-{uuid.uuid4()}",
+        bound=lambda _endpoint: None,
     )
 
 
@@ -459,6 +460,7 @@ class HostDriver:
             lambda: self.host,
             deliver,
             identity=f"lens-test-{uuid.uuid4()}",
+            bound=lambda _endpoint: None,
         )
 
     def edit(self, cell_id: str, code: str) -> None:

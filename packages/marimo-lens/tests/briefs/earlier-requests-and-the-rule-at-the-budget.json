@@ -152,6 +152,7 @@
         "changes": [],
         "concurrent": [],
         "image": null,
+        "deliveries": [],
         "undoes": [],
         "relation": "same-part",
         "opening": "e-0000000000000001"
@@ -198,6 +199,7 @@
         "changes": [],
         "concurrent": [],
         "image": null,
+        "deliveries": [],
         "undoes": [],
         "relation": "same-part",
         "opening": "e-0000000000000002"
@@ -244,6 +246,7 @@
         "changes": [],
         "concurrent": [],
         "image": null,
+        "deliveries": [],
         "undoes": [],
         "relation": "same-part",
         "opening": "e-0000000000000003"
@@ -290,6 +293,7 @@
         "changes": [],
         "concurrent": [],
         "image": null,
+        "deliveries": [],
         "undoes": [],
         "relation": "same-part",
         "opening": "e-0000000000000004"
@@ -336,6 +340,7 @@
         "changes": [],
         "concurrent": [],
         "image": null,
+        "deliveries": [],
         "undoes": [],
         "relation": "same-part",
         "opening": "e-0000000000000005"
@@ -382,6 +387,7 @@
         "changes": [],
         "concurrent": [],
         "image": null,
+        "deliveries": [],
         "undoes": [],
         "relation": "same-part",
         "opening": "e-0000000000000006"
@@ -428,6 +434,7 @@
         "changes": [],
         "concurrent": [],
         "image": null,
+        "deliveries": [],
         "undoes": [],
         "relation": "same-part",
         "opening": "e-0000000000000007"
@@ -474,6 +481,7 @@
         "changes": [],
         "concurrent": [],
         "image": null,
+        "deliveries": [],
         "undoes": [],
         "relation": "same-part",
         "opening": "e-0000000000000008"

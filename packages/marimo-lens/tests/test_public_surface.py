@@ -90,6 +90,7 @@ def test_types_exports() -> None:
         "NotebookTarget",
         "RecordedActor",
         "RecordedChange",
+        "RecordedDelivery",
         "RecordedEdit",
         "RecordedEvidence",
         "RecordedImage",

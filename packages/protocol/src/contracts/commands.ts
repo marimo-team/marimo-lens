@@ -19,6 +19,7 @@ import type { TransportEnvelope, TransportValue } from "./transport";
 import { StandingSchema } from "./requests";
 import { SelectionInputSchema, ViewEntries } from "./selection";
 import {
+  AgentIdSchema,
   BoundedIdentifierSchema,
   DomSelectorSchema,
   NonEmptyStringSchema,
@@ -163,6 +164,15 @@ const StopRecordCommandSchema = object({
   payload: object({}),
 });
 
+const ChooseAgentCommandSchema = object({
+  ...CommandBaseSchema,
+  type: literal("agent.choose"),
+  payload: object({
+    /** The agent that receives committed requests, or null to let Lens pick. */
+    agentId: nullable(AgentIdSchema),
+  }),
+});
+
 /** A live browser view, which a page load or a remount replaces. */
 const CaptureViewEntries = { viewId: BoundedIdentifierSchema };
 
@@ -190,6 +200,7 @@ export const ClientCommandSchema = variant("type", [
   ReadRequestCommandSchema,
   SetStandingCommandSchema,
   StopRecordCommandSchema,
+  ChooseAgentCommandSchema,
 ]);
 
 /**

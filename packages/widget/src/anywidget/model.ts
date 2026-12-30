@@ -1,5 +1,6 @@
 import type { AnyModel } from "@anywidget/types";
 import type {
+  Agents,
   CellNames,
   LensRequest,
   LensState,
@@ -9,6 +10,7 @@ import type {
 
 import { useModel } from "@anywidget/react";
 import {
+  parseAgentsTrait,
   parseCellNamesTrait,
   parseLensState,
   parseRecordTrait,
@@ -26,6 +28,7 @@ type LensModelFields = {
   _requests: Array<LensRequest>;
   _record: RecordKeeping;
   _cell_names: CellNames;
+  _agents: Agents;
   _selector: TargetSelector;
   _css: string | undefined;
 };
@@ -38,6 +41,8 @@ export type LensModel = {
   record: RecordKeeping;
   /** The cells the requests sheet names, by ID, with each name or null. */
   cellNames: CellNames;
+  /** The agents connected to the notebook and where each committed request stands. */
+  agents: Agents;
   css: string;
   protocol: LensProtocol;
   selector: TargetSelector;
@@ -49,6 +54,7 @@ export function useLensModel(ownerWindow: Window): LensModel {
   const requests = useModelValue(model, "_requests", parseRequestsTrait);
   const record = useModelValue(model, "_record", parseRecordTrait);
   const cellNames = useModelValue(model, "_cell_names", parseCellNamesTrait);
+  const agents = useModelValue(model, "_agents", parseAgentsTrait);
   const selector = useModelValue(model, "_selector", parseTargetSelector);
   const css = useModelValue(model, "_css", parseCss);
   const protocol = useMemo<LensProtocol>(
@@ -61,7 +67,7 @@ export function useLensModel(ownerWindow: Window): LensModel {
     return () => protocol.dispose();
   }, [protocol]);
 
-  return { state, requests, record, cellNames, css, protocol, selector };
+  return { state, requests, record, cellNames, agents, css, protocol, selector };
 }
 
 function parseCss(value: string | undefined): string {

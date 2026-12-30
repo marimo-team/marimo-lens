@@ -119,7 +119,7 @@ The reducer owns unsent drawings and drafts by selection ID. Preserve
 text on a refusal and show the reason beside it. Confirm discarding
 nonempty drafts. A successful [note save](selection-state.md#create-a-selection)
 ends the draft. Announce results through the live region. The dock can
-show what to tell the agent or a delayed kernel response.
+show delivery status or a delayed kernel response.
 
 ## Requests
 

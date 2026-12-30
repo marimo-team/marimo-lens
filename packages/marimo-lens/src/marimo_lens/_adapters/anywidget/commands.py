@@ -12,6 +12,7 @@ from .protocol.codec import success_response
 from .protocol.messages import (
     AcknowledgeMarkCommand,
     ActivateSelectionCommand,
+    ChooseAgentCommand,
     ClientCommand,
     DeleteSelectionCommand,
     GetImageCommand,
@@ -76,6 +77,11 @@ def execute(
                 request_id=command.request_id,
                 revision=session.state.revision,
                 payload={"related": related_payload(payload.selection_id, found)},
+            ), ()
+        case ChooseAgentCommand(payload=payload):
+            session.choose_agent(payload.agent_id)
+            return success_response(
+                request_id=command.request_id, revision=session.state.revision
             ), ()
         case ReadRequestCommand(payload=payload):
             session.read_reply(payload.opening)

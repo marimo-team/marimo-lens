@@ -26,6 +26,7 @@ import { useLatestCommitted } from "@/app/committed-ref";
 import { useAdjustmentSlot } from "@/app/use-adjustment-slot";
 import { useOutputCapture } from "@/app/use-output-capture";
 import { useRequestActions } from "@/app/use-request-actions";
+import { canPair } from "@/dock/agents";
 import { sheetRows } from "@/dock/request-sheet/sheet-rows";
 import { useNotebookDom } from "@/notebook/notebook-dom-context";
 import { showReceipt } from "@/receipts/receipt-registry";
@@ -108,7 +109,7 @@ export function useLensController(dependencies: LensDependencies) {
   // The sheet lists what the kernel holds. A drawing shows on its output.
   const rows = sheetRows({ selections: model.state.selections, targets: open.targets, requests });
   const hasRows = rows.now.length > 0 || rows.earlier.length > 0;
-  const sheetOpen = ui.sheetOpen && hasRows;
+  const sheetOpen = ui.sheetOpen && (hasRows || canPair(model.agents));
   // An empty Earlier is not selectable, so the sheet shows Now.
   const sheetTab = rows.earlier.length === 0 ? "now" : ui.sheetTab;
   const note = noteInProgress(ui, model.state.selections, open.selections);
@@ -150,6 +151,7 @@ export function useLensController(dependencies: LensDependencies) {
       sheetOpen,
       sheetTab,
       cellNames: model.cellNames,
+      agents: model.agents,
       record: model.record,
       notice,
       waiting: changeWaits,
@@ -169,6 +171,7 @@ export function useLensController(dependencies: LensDependencies) {
       sheetOpen,
       sheetTab,
       model.cellNames,
+      model.agents,
       model.record,
     ],
   );
@@ -484,6 +487,15 @@ function useLensActions({
       },
       loadImage: (sha256) => protocol.getImage(sha256),
       loadRelated: (selectionId) => protocol.getRelated(selectionId),
+      chooseAgent: (agentId) => {
+        protocol.chooseAgent(agentId).catch((error: unknown) => {
+          dispatch({
+            type: "announce",
+            message: failureMessage(error, "The agent could not be chosen"),
+            tone: "error",
+          });
+        });
+      },
     }),
     [
       acknowledgeMark,

@@ -14,7 +14,8 @@ the next agent can see what happened.
    until the analyst saves the note.
 2. Python admits the [selection](selection-state.md), assigns a label and
    opens the request against the notebook document it has followed so far.
-   The widget gets the open mark through `_state`.
+   The widget gets the open mark through `_state`. The outbox can send its
+   opening to a connected agent.
 3. The [agent](agent-integration.md) reads a detached `Request` and its
    [brief](context-and-evidence.md). Reading marks the opening as in
    progress. marimo runs the agent's edits and Lens follows the document
@@ -30,16 +31,16 @@ the next agent can see what happened.
 
 In [marimo_lens](../packages/marimo-lens/src/marimo_lens/), `_core/` owns
 models, services and [ports](ports.md). `LensRuntime` holds the followed
-document, open request ledger, label sequence and record store.
+document, open request ledger, label sequence, outbox and record store.
 `LensSession` applies changes under the runtime lock. `SessionReads` gathers
 the notebook and request context. `Recording` checks reversals and writes
 replies before requests close. `Updates` publishes committed state to the
-browser. `_facade.py` exposes the reads that
+browser and queues requests for agents. `_facade.py` exposes the reads that
 live and file clients share.
 
 | Composition root       | Inputs and consumers                                                                           |
 | ---------------------- | ---------------------------------------------------------------------------------------------- |
-| `_compose/kernel.py`   | marimo kernel reads, editor stream where available, widget, file or memory journal             |
+| `_compose/kernel.py`   | marimo kernel reads, editor stream and agents where available, widget, file or memory journal  |
 | `_compose/files.py`    | Saved notebook and file journal for `files.read()`, `files.resolve()` and the command line     |
 | `_compose/headless.py` | Scripted notebook and memory journal for tests and [scenarios](development.md#scenario-runner) |
 

@@ -68,10 +68,13 @@ uv run python -m marimo_lens.dev list
 uv run python -m marimo_lens.dev scenario agent-interplay
 uv run python -m marimo_lens.dev scenario attribution
 uv run python -m marimo_lens.dev scenario git-brief --brief
+uv run python -m marimo_lens.dev scenario agent-messaging
 ```
 
 `attribution` shows which edits count for a briefed request while another
-waits and the file changes.
+waits and the file changes. `agent-messaging` runs the outbox over
+`ScriptedAgents` and prints each
+`marimo-lens.request` envelope an agent received to stderr.
 
 `--brief` adds the brief for an open request. `--traits FILE` writes
 the projected traits. Open the playground with

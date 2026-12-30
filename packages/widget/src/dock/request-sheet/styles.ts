@@ -109,12 +109,43 @@ export const sheetStyles = create({
     overflow: "auto",
     overscrollBehavior: "contain",
   },
-  // What to tell an agent: one quiet line under the tabs.
-  ask: {
+  // Where committed requests go: one quiet line under the tabs.
+  agents: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 6,
     padding: "6px 12px",
+    justifyContent: "space-between",
+    alignItems: "center",
     color: colors.mutedForeground,
     fontSize: 12,
     lineHeight: "16px",
+  },
+  agentPicker: {
+    position: "relative",
+    display: "inline-flex",
+    alignItems: "center",
+    minWidth: 0,
+    maxWidth: "100%",
+  },
+  agentIcon: {
+    position: "absolute",
+    left: 7,
+    pointerEvents: "none",
+    color: colors.foreground,
+  },
+  agentSelect: {
+    minWidth: 0,
+    maxWidth: "100%",
+    minHeight: { default: 24, [media.coarsePointer]: 44 },
+    padding: "0 4px 0 22px",
+    color: colors.foreground,
+    backgroundColor: colors.controlSurface,
+    borderColor: colors.controlBorder,
+    borderRadius: 4,
+    borderStyle: "solid",
+    borderWidth: 1,
+    fontSize: 12,
   },
   notice: {
     maxHeight: "min(168px, 30dvh)",

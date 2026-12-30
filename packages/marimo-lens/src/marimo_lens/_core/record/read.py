@@ -10,6 +10,7 @@ from ..bounds import MAX_ERROR, parse_timestamp, utf16_text
 from ..types import RecordReference
 from .lines import (
     ClosedLine,
+    DeliveryLine,
     EditLine,
     Entry,
     OpenedLine,
@@ -57,6 +58,7 @@ class RecordRead:
     standings: tuple[StandingLine, ...] = ()
     proposals: tuple[ProposalLine, ...] = ()
     reads: tuple[ReadLine, ...] = ()
+    deliveries: tuple[DeliveryLine, ...] = ()
     codes: Mapping[str, str] = field(default_factory=dict)
     skipped: int = 0
     truncated: bool = False
@@ -73,6 +75,7 @@ class RecordRead:
             *self.standings,
             *self.proposals,
             *self.reads,
+            *self.deliveries,
         )
 
     def code(self, address: str | None) -> str | None:
@@ -104,6 +107,7 @@ def entries_read(
         standings=of(StandingLine),
         proposals=of(ProposalLine),
         reads=of(ReadLine),
+        deliveries=of(DeliveryLine),
         codes={} if codes is None else codes,
         skipped=skipped,
         truncated=truncated,

@@ -1,11 +1,12 @@
 import {
+  AgentsSchema,
   CellNamesSchema,
   LensStateSchema,
   RequestsSchema,
 } from "@marimo-lens/protocol";
 import { useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { object, parse } from "valibot";
+import { object, optional, parse } from "valibot";
 
 import { LensErrorBoundary } from "@/app/lens-error-boundary";
 import { LensViewOwner } from "@/app/lens-view-owner";
@@ -22,16 +23,21 @@ const PublishedSchema = object({
   state: LensStateSchema,
   requests: RequestsSchema,
   cell_names: CellNamesSchema,
+  agents: optional(AgentsSchema),
 });
 
 async function publishedTraits(file: string): Promise<Partial<LensFields>> {
   const response = await fetch(`/@fs${file}`);
   const published = parse(PublishedSchema, await response.json());
-  return {
+  const traits: Partial<LensFields> = {
     state: published.state,
     requests: published.requests,
     cellNames: published.cell_names,
   };
+  if (published.agents) {
+    traits.agents = published.agents;
+  }
+  return traits;
 }
 
 const params = new URLSearchParams(location.search);

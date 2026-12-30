@@ -3,7 +3,7 @@
 A notebook `sales.py` keeps three files there. `sales.py.jsonl` holds the
 requests: when each opened, resolved, or closed, and the standings,
 proposals and reads. `sales.py.activity.jsonl` holds
-the edits Lens followed outside a resolution. `sales.py.codes.jsonl`
+what happened to the notebook: edits and deliveries. `sales.py.codes.jsonl`
 holds each code text a line names, once, under its address. Selection images
 live beside them as `images/<sha256>.png`.
 
@@ -45,6 +45,7 @@ from typing import IO, Generic, TypeVar
 
 from ..._core.record.lines import (
     MAX_LINE_BYTES,
+    DeliveryLine,
     EditLine,
     Entry,
     code_address,
@@ -215,7 +216,7 @@ def code_line(address: str, text: str) -> bytes:
 
 
 def is_activity(line: Entry) -> bool:
-    return isinstance(line, EditLine)
+    return isinstance(line, (EditLine, DeliveryLine))
 
 
 def append(

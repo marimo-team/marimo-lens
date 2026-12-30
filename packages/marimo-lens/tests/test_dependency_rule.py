@@ -22,6 +22,7 @@ EVERY_ADAPTER = {
     "_adapters.git",
     "_adapters.identity",
     "_adapters.ids",
+    "_adapters.marimo_agents",
     "_adapters.marimo_host",
     "_adapters.marimo_kernel",
     "_adapters.memory",
@@ -39,6 +40,7 @@ ALLOWED = {
     "_adapters.identity": {"_core"},
     "_adapters.ids": set(),
     "_adapters.marimo_kernel": {"_core"},
+    "_adapters.marimo_agents": {"_core"},
     "_adapters.marimo_host": {"_core"},
     # A notebook file builds its cells with the kernel's graph helpers, and a
     # record that stops writing to its file goes on in memory.
@@ -56,8 +58,8 @@ ALLOWED = {
     "evaluation": {"_core", "_facade"},
     "files": {"_compose"},
     # The scenario runner is a development composition over the headless
-    # root and the git adapter.
-    "dev": {"_core", "_compose", "_adapters.git"},
+    # root, the git adapter, and scripted agents.
+    "dev": {"_core", "_compose", "_adapters.git", "_adapters.memory"},
     "types": {"_core"},
 }
 
@@ -81,11 +83,13 @@ REACHING = {
 }
 
 # Core modules that coordinate threads: the runtime orders every Lens
-# operation and the follower under one lock, and the record status caches its
-# rows for concurrent readers.
+# operation and the follower under one lock, the record status caches its
+# rows for concurrent readers, and the outbox hands committed requests to the
+# worker that sends them.
 CORE_THREADS = {
     "_core/services/runtime.py",
     "_core/record/status/rows.py",
+    "_core/services/outbox.py",
 }
 
 # Core modules that decide from their arguments alone: the same input gives

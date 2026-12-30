@@ -235,6 +235,8 @@ class LensSession(SessionReads):
             )
             self._commit(next_state)
             self._keep(committed.id, saved=commit)
+        if commit:
+            self._send_to_agent(committed.id, again=False)
         return next_state, committed
 
     def activate_selection(
@@ -312,7 +314,28 @@ class LensSession(SessionReads):
             )
             self._commit(next_state)
             self._keep(selection_id, saved=True)
+        self._send_to_agent(selection_id, again=True)
         return next_state
+
+    def _send_to_agent(self, selection_id: str, *, again: bool) -> None:
+        # A watcher can change or close the request while the runtime writes.
+        with self._runtime.locked():
+            record = self._state.record(selection_id)
+            if record is None or record.selection.author.kind != "person":
+                return
+            message = self._updates.outgoing(record.selection)
+        self._updates.send_to_agent(message, again=again)
+
+    def choose_agent(self, agent_id: str | None) -> None:
+        """Send committed requests to `agent_id` while it is connected, or let Lens pick."""
+
+        self._require_open()
+        outbox = self._runtime.outbox
+        if outbox is None:
+            raise Rejection(
+                "agents_unavailable", "This Lens cannot send requests to agents."
+            )
+        outbox.choose(agent_id)
 
     def add_mark(
         self,

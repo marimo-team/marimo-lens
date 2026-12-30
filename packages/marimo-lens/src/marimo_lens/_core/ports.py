@@ -2,8 +2,9 @@
 
 The core reaches everything outside it through these protocols: the
 notebook's event stream, notebook reads, the journal that keeps the record,
-sources of intent such as git, the clock, identifiers, and the analyst. An
-adapter implements one port for one provider, and only a composition root picks the
+sources of intent such as git, the agents connected to the notebook, the
+clock, identifiers, and the analyst. An adapter
+implements one port for one provider, and only a composition root picks the
 adapters. Every rule a caller may rely on is written on the port, and the
 shared contract suites in `tests/contracts/` hold each adapter to it.
 """
@@ -280,6 +281,52 @@ class IntentSource(Protocol):
     def revision(self) -> str | None: ...
 
     def items(self, cells: Sequence[CellCode]) -> Sequence[IntentItem]: ...
+
+
+MAX_MESSAGE_BYTES = 65_536
+"""Bytes of encoded JSON one message to an agent may hold."""
+
+
+@dataclass(frozen=True, slots=True)
+class Agent:
+    """An agent connected to the notebook.
+
+    `id` addresses it and stays the same while it reconnects. `name` is
+    the label its harness gives, such as `Claude Code`. Names are not
+    unique.
+    """
+
+    id: str
+    name: str
+
+
+class AgentsUnavailable(Exception):
+    """The runtime has no agent messaging: it is no live editor notebook."""
+
+
+class AgentMessenger(Protocol):
+    """The agents connected to the notebook, and a way to message one of them.
+
+    Contract:
+
+    - `observe(callback)` calls `callback` with the connected agents in
+      connection order: with the agents now once the host knows them, and
+      again after each change. It returns a function that stops it. Outside
+      a live editor notebook it raises `AgentsUnavailable`, which is the
+      one reason a runtime has no agent messaging.
+    - `send(message, to=agent_id)` publishes `message`, a JSON object, to
+      one agent and returns the message ID. It raises `ValueError` when the
+      encoded message exceeds `MAX_MESSAGE_BYTES`, and any other exception
+      when the host did not take it.
+    - `send` may block for tens of seconds, so callers send off the thread
+      that serves the notebook and outside the runtime lock.
+    """
+
+    def observe(
+        self, callback: Callable[[tuple[Agent, ...]], None]
+    ) -> Callable[[], None]: ...
+
+    def send(self, message: Mapping[str, object], *, to: str) -> str: ...
 
 
 Clock: TypeAlias = Callable[[], str]

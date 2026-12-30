@@ -36,11 +36,12 @@ export function MarimoLensContent({
       <TrailControls trail={presentation.trail} />
     ) : null;
   const { selectionActions, dispatch, note } = lens;
-  // The live region reads each announcement, and what the dock's line says of
-  // a sent request or a slow answer.
+  // The live region reads each announcement. The dock's line about a sent
+  // request, a failed delivery included, or about the wait for the kernel
+  // changes with no announcement, so the region reads that line.
   const line = noticeLine(state);
-  const follows = line?.kind === "waiting" || line?.kind === "busy";
-  const status = follows ? line.text : lens.ui.announcement;
+  const follows = state.notice ? state.notice.kind === "sent" : line !== null;
+  const status = line && follows ? line.text : lens.ui.announcement;
 
   return (
     <LensContext value={lens.context}>

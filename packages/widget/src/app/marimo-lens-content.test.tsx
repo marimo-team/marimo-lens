@@ -10,7 +10,7 @@ import type {
 } from "@marimo-lens/protocol";
 import type { Mock } from "vite-plus/test";
 
-import { WIDGET_TRANSPORT_VERSION } from "@marimo-lens/protocol";
+import { NO_AGENTS, WIDGET_TRANSPORT_VERSION } from "@marimo-lens/protocol";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
@@ -962,10 +962,15 @@ describe("marimo-lens content", () => {
     const selection = selectionFixture({ opening: "activity-1" });
     const view = mount({
       state: canonicalState({ selections: [selection] }),
+      agents: {
+        ...NO_AGENTS,
+        messaging: true,
+        deliveries: { [selection.id]: { state: "sent", agent: "Claude Code" } },
+      },
     });
     click("[data-ml-list]");
     const caption = () => query("[data-marimo-lens-row-time]")?.firstElementChild?.textContent;
-    expect(caption()).not.toBe("Working");
+    expect(caption()).toBe("Sent to Claude Code");
 
     view.emit({
       protocol: "marimo-lens.event",
@@ -994,7 +999,33 @@ describe("marimo-lens content", () => {
       type: "attention.activity.stop",
       payload: { activityId: "activity-1" },
     });
-    expect(caption()).not.toBe("Working");
+    expect(caption()).toBe("Sent to Claude Code");
+  });
+
+  test("announces a delivery that fails after the note is saved", () => {
+    target("output-cell-1");
+    const selection = selectionFixture();
+    const agents = { ...NO_AGENTS, messaging: true };
+    const view = mount({ state: canonicalState({ selections: [selection] }), agents });
+    act(() =>
+      actionInputs.at(-1)!.dispatch({
+        type: "noteSaveSucceeded",
+        selectionId: selection.id,
+        label: "S1",
+      }),
+    );
+    const status = "output[data-marimo-lens-status]";
+    expect(query(status)?.textContent).toBe("S1 waits for an agent.");
+
+    view.update({
+      agents: {
+        ...agents,
+        deliveries: { [selection.id]: { state: "failed", agent: "Claude Code" } },
+      },
+    });
+    expect(query(status)?.textContent).toBe(
+      "S1 could not reach Claude Code. It waits for an agent.",
+    );
   });
 
   test("the record footer names the file once the notebook is saved", () => {
@@ -1261,6 +1292,18 @@ describe("marimo-lens content", () => {
     expect(query("[data-marimo-lens-requests]")).toBeNull();
   });
 
+  test("offers pairing before the first selection and explains manual delivery", async () => {
+    const view = mount({ agents: { ...NO_AGENTS, pair: "Pair with notebook nb-1" } });
+    await openRequests();
+
+    expect(query("[data-marimo-lens-pair-copy]")?.textContent).toBe("Copy agent prompt");
+    expect(query("[data-marimo-lens-agents-notice]")?.textContent).toContain(
+      "Ask your agent to “address my Lens selection.”",
+    );
+    view.update({ agents: NO_AGENTS });
+    expect(query("[data-marimo-lens-requests]")).toBeNull();
+  });
+
   test("opens on Now when every request is in Earlier", async () => {
     mount({ requests: [readFixture()] });
 
@@ -1311,6 +1354,7 @@ function lensModel(overrides: Partial<LensModel> = {}): LensModel {
     record: { keeps: "notebook", path: "__marimo__/lens/sales.py.jsonl" },
     css: "",
     cellNames: {},
+    agents: NO_AGENTS,
     selector: null,
     protocol: protocolClient(),
     ...overrides,

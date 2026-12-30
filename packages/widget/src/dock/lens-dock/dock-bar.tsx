@@ -5,8 +5,10 @@ import { ChevronDown, GripVertical, List, MousePointer2 } from "lucide-react";
 import { useId } from "react";
 
 import { useLens } from "@/context/lens-context";
+import { agentsLabel, canPair } from "@/dock/agents";
 import { requestsLabel, sheetRows, waitsForPerson } from "@/dock/request-sheet/sheet-rows";
 import { ui } from "@/styles/primitives";
+import { AgentIcon } from "@/ui/components/agent-icon";
 import { useTooltip } from "@/ui/components/tooltip";
 
 import { dockStyles } from "./styles";
@@ -29,6 +31,8 @@ export function DockBar({
   const rows = sheetRows(state);
   const label = requestsLabel(rows);
   const waiting = rows.now.some(waitsForPerson);
+  const agents = agentsLabel(state.agents);
+  const connected = state.agents.agents.length === 1 ? state.agents.agents[0] : undefined;
   const guidance = armed
     ? "Click or drag a target · Escape to stop"
     : `Select a target · ${LENS_SELECTION_SHORTCUT_LABEL}`;
@@ -88,9 +92,19 @@ export function DockBar({
       {select.tooltip}
       <span {...styleProps(dockStyles.separator)} aria-hidden />
       <DockIconButton
-        tooltip="Requests"
+        tooltip={
+          agents === null ? (
+            "Requests"
+          ) : (
+            <>
+              Requests · {connected && <AgentIcon name={connected.name} />}
+              {agents}
+            </>
+          )
+        }
         label={label === null ? "Requests" : `Requests, ${label}`}
-        disabled={label === null || state.interactionLocked || armed}
+        description={agents}
+        disabled={(label === null && !canPair(state.agents)) || state.interactionLocked || armed}
         onClick={(byPointer) => onToggleSheet(byPointer)}
         expanded={state.sheetOpen}
         data-ml-list
@@ -116,14 +130,17 @@ export function DockBar({
 function DockIconButton({
   tooltip: hint,
   label,
+  description,
   disabled,
   onClick,
   expanded,
   children,
   ...data
 }: {
-  tooltip: string;
+  tooltip: ReactNode;
   label: string;
+  /** What the control's state says beyond its name, for assistive technology. */
+  description?: string | null;
   disabled?: boolean;
   /** Called with whether a pointer pressed the control. */
   onClick: (byPointer: boolean) => void;
@@ -131,9 +148,15 @@ function DockIconButton({
   children: ReactNode;
   [data: `data-${string}`]: boolean | string | undefined;
 }) {
+  const describedId = useId();
   const { anchor, tooltip } = useTooltip(hint, "block");
   return (
     <>
+      {description ? (
+        <span id={describedId} hidden>
+          {description}
+        </span>
+      ) : null}
       <button
         {...styleProps(
           ui.interactive,
@@ -148,6 +171,7 @@ function DockIconButton({
         disabled={disabled}
         onClick={(event) => onClick(event.detail > 0)}
         aria-label={label}
+        aria-describedby={description ? describedId : undefined}
         aria-expanded={expanded}
         aria-controls={expanded === undefined ? undefined : "marimo-lens-requests"}
         {...data}

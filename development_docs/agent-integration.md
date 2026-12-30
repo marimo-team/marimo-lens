@@ -73,8 +73,8 @@ hidden import cell could break a view displayed elsewhere.
 watchers, capture slot and Trail. At runtime teardown `Held.end()` calls
 `LensRuntime.end()` first. That writes pending edits while preserving
 interrupted openings, then closes the Lens. The scope finalizer can run
-at process exit in an editor because the follower thread retains
-marimo's context.
+at process exit in an editor because the follower and outbox threads
+retain marimo's context.
 
 ## Host clients
 
@@ -95,6 +95,28 @@ cell ID, a displaying cell ID or `None`. Otherwise it queues the existing
 managed cell unless queued, running or disabled. If absent, it queues a
 hidden-code cell that imports `mount` privately and calls it. The
 context applies edits on exit. Connect in a fresh kernel call.
+
+## Delivery
+
+`_core/services/outbox.py` groups saves within 1.5 seconds. It chooses
+the analyst's recipient or the sole connected agent, and waits when it
+cannot choose. A `marimo-lens.request` message fits up to eight requests
+and 32,768 encoded bytes. It quotes bounded notes and cell names. The
+[message example](../skills/marimo-lens/references/workflow.md#requests-lens-sends)
+shows how the agent retrieves the full brief by opening.
+
+An agent that connects while the record holds changes and no request waits
+for it gets one `marimo-lens.introduction`. marimo's pair prompt names no
+capability, so an agent asked in chat edits before it learns that Lens is
+there. The message reaches it after its first kernel call, which can be after
+an edit. `pair_prompt()` adds the same pointer to the prompt the dock copies,
+where the agent reads it first. An empty record sends nothing, since no edit
+can undo a request then.
+
+A failed send waits for a connection change, choice or commit. A
+successful send stays sent for that opening. Reopening permits another
+delivery. Record the [outcome](request-record.md#delivery-lines) against
+the opening sent even if the request reopened during the call.
 
 ## Attention
 

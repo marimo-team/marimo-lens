@@ -19,6 +19,7 @@ from dataclasses import dataclass
 
 from marimo_lens import Request
 from marimo_lens._adapters.ids import SequentialIds
+from marimo_lens._adapters.memory.agents import ScriptedAgents
 from marimo_lens._adapters.memory.journal import MemoryJournal
 from marimo_lens._adapters.memory.notebook import ScriptedNotebook
 from marimo_lens._compose.headless import HeadlessLens, ticking_clock
@@ -94,8 +95,11 @@ class Team:
         assert self._lens is not None
         return self._lens
 
-    def kernel(self, person: str) -> HeadlessLens:
-        """End the current kernel and return a Lens in a new one that `person` runs."""
+    def kernel(self, person: str, agents: ScriptedAgents | None = None) -> HeadlessLens:
+        """End the current kernel and return a Lens in a new one that `person` runs.
+
+        With `agents`, the Lens sends the requests `person` commits to them.
+        """
 
         if self._lens is not None:
             self._lens.close()
@@ -106,6 +110,7 @@ class Team:
             clock=self._clock,
             ids=self._ids,
             analyst=analyst,
+            agents=agents,
         )
         return self._lens
 
@@ -129,12 +134,12 @@ def ben_leaves_2012_out(
     )
 
 
-def fit_all_years() -> Scenario:
+def fit_all_years(agents: ScriptedAgents | None = None) -> Scenario:
     """Ana points at 2012 on the chart and asks to fit all years, which undoes Ben's request."""
 
     team = Team()
     ben_leaves_2012_out(team)
-    ana = team.kernel("Ana")
+    ana = team.kernel("Ana", agents)
     request = ana.select("chart", "This is off the trend. Fit all years.")
     return Scenario(team, request, ("fit_years", ANNUAL[1][1]))
 

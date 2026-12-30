@@ -2,13 +2,16 @@ import type { KeyboardEvent, ReactNode, Ref } from "react";
 
 import { props as styleProps } from "@stylexjs/stylex";
 import { X } from "lucide-react";
+import { useId } from "react";
 
 import type { SheetTab } from "@/selection/state";
 
 import { useLens } from "@/context/lens-context";
-import { ASK_AGENT } from "@/dock/agents";
+import { ASK_AGENT, agentName } from "@/dock/agents";
+import { PairPrompt } from "@/dock/pair-prompt";
 import { useNotebookDom } from "@/notebook/notebook-dom-context";
 import { ui } from "@/styles/primitives";
+import { AgentIcon } from "@/ui/components/agent-icon";
 import { focusListTrigger } from "@/ui/focus";
 
 import type { SheetRow } from "./sheet-rows";
@@ -76,7 +79,7 @@ export function RequestSheet({
         role="tabpanel"
         aria-labelledby={`marimo-lens-${state.sheetTab}-tab`}
       >
-        {state.sheetTab === "now" ? <AskNotice rows={rows.now} /> : null}
+        {state.sheetTab === "now" ? <AgentsNotice rows={rows.now} /> : null}
         {notice ? (
           <div {...styleProps(sheetStyles.notice)} data-marimo-lens-sheet-notice>
             {notice}
@@ -144,22 +147,70 @@ function Tab({
 }
 
 /**
- * What to tell an agent, under the tabs. It hides while an agent works on the
- * only open request.
+ * Where committed requests go, under the tabs. Outside a live editor notebook
+ * the analyst asks their agent instead. With no agent connected open requests
+ * wait, and the analyst can copy the prompt that connects one. With several agents
+ * the analyst picks the one Lens sends to, once for the session. With one,
+ * Lens sends to it and the sheet says nothing.
  */
-function AskNotice({ rows }: { rows: ReadonlyArray<SheetRow> }) {
-  const { state } = useLens();
-  const open = rows.filter(isOpenRequest);
-  if (open.length === 1) {
-    const [row] = open;
-    const request = row.kind === "selection" ? row.selection : row.request;
-    if (request.opening === state.workingOpening) {
-      return null;
+function AgentsNotice({ rows }: { rows: ReadonlyArray<SheetRow> }) {
+  const { state, actions } = useLens();
+  const { agents } = state;
+  const selectId = useId();
+  let body: ReactNode = null;
+  if (agents.agents.length === 0) {
+    const open = rows.filter(isOpenRequest);
+    // An agent can read the brief through code mode without pairing its inbox.
+    if (open.length === 1) {
+      const [row] = open;
+      const request = row.kind === "selection" ? row.selection : row.request;
+      if (request.opening === state.workingOpening) {
+        return null;
+      }
     }
+    body = (
+      <>
+        {!agents.messaging
+          ? ASK_AGENT
+          : open.length > 0
+            ? "Waiting for an agent"
+            : "No agent connected"}
+        {agents.pair === null ? null : <PairPrompt prompt={agents.pair} />}
+      </>
+    );
+  } else if (agents.agents.length > 1) {
+    const chosen = agents.agents.find((agent) => agent.id === agents.chosen);
+    body = (
+      <>
+        <label htmlFor={selectId}>Send to</label>
+        <span {...styleProps(sheetStyles.agentPicker)}>
+          <AgentIcon name={chosen?.name} {...styleProps(sheetStyles.agentIcon)} />
+          <select
+            {...styleProps(ui.interactive, sheetStyles.agentSelect)}
+            id={selectId}
+            value={chosen?.id ?? ""}
+            onChange={(event) => actions.chooseAgent(event.currentTarget.value || null)}
+            data-marimo-lens-agent-choice
+          >
+            <option value="" disabled>
+              Pick an agent
+            </option>
+            {agents.agents.map((agent) => (
+              <option key={agent.id} value={agent.id}>
+                {agentName(agent, agents.agents)}
+              </option>
+            ))}
+          </select>
+        </span>
+      </>
+    );
+  }
+  if (body === null) {
+    return null;
   }
   return (
-    <div {...styleProps(sheetStyles.ask)} data-marimo-lens-ask-agent>
-      {ASK_AGENT}
+    <div {...styleProps(sheetStyles.agents)} data-marimo-lens-agents-notice>
+      {body}
     </div>
   );
 }

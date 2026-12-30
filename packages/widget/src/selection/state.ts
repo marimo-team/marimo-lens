@@ -32,7 +32,7 @@ export type WorkflowState =
 
 /**
  * The line the dock shows: what went wrong, or the request the person just
- * sent. The live region reads it too.
+ * sent, whose delivery the line follows. The live region reads it too.
  */
 export type Notice =
   | { kind: "error" | "info"; text: string }

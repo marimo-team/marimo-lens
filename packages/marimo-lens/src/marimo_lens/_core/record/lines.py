@@ -6,7 +6,8 @@ they belong to. Reopening a request gives it a new opening.
 
 `OpenedLine` keeps the latest saved request. `ResolvedLine` records a reply
 and `ClosedLine` closes the opening without a reply. `EditLine` records
-changes outside a resolution.
+changes outside a resolution. `DeliveryLine` records each attempt to send
+an opening to an agent.
 
 An agent can suggest an answer with `ProposalLine`. A person can set a
 request's standing with `StandingLine` or mark a reply or an agent's
@@ -65,6 +66,7 @@ EDIT_SCHEMA = "marimo-lens.edit/2"
 STANDING_SCHEMA = "marimo-lens.standing/2"
 PROPOSAL_SCHEMA = "marimo-lens.proposal/2"
 READ_SCHEMA = "marimo-lens.read/2"
+DELIVERY_SCHEMA = "marimo-lens.delivery/2"
 
 MAX_CHANGED_CELLS = 64
 MAX_TRACE_CELLS = 64
@@ -74,7 +76,7 @@ MAX_UNDONE = 64
 
 Channel: TypeAlias = Literal["selection", "chat"]
 Standing: TypeAlias = Literal["confirmed", "withdrawn"]
-ActorSource: TypeAlias = Literal["host", "git", "os", "name", "file"]
+ActorSource: TypeAlias = Literal["host", "git", "os", "agent", "name", "file"]
 CodeHash: TypeAlias = Annotated[
     str, StringConstraints(strict=True, pattern=r"^[0-9a-f]{16}$")
 ]
@@ -118,10 +120,11 @@ class RecordActor(TransportModel):
 
     `source` says where `id` comes from: `host` for the identity the
     notebook host attached a client with, `git` for a digest of the git
-    author email, `os` for the operating-system user, `name` for an
-    identity Lens knows only by the name someone gave, and `file` for the
-    notebook file. Two actors are the same when their source and ID match.
-    `name` is the label Lens shows.
+    author email, `os` for the operating-system user, `agent` for the ID
+    marimo addresses an agent by, `name` for an identity Lens knows only by
+    the name someone gave, and `file` for the notebook file. Two actors are
+    the same when their source and ID match. `name` is the label Lens
+    shows.
     """
 
     kind: Literal["person", "agent", "file"]
@@ -133,7 +136,7 @@ class RecordActor(TransportModel):
     def _source_fits_kind(self) -> RecordActor:
         allowed: Mapping[str, frozenset[str]] = {
             "person": frozenset({"host", "git", "os", "name"}),
-            "agent": frozenset({"name"}),
+            "agent": frozenset({"agent", "name"}),
             "file": frozenset({"file"}),
         }
         if self.source not in allowed[self.kind]:
@@ -374,6 +377,34 @@ class ReadLine(_Event):
         return self
 
 
+class DeliveryLine(_Event):
+    """Lens sent an open request to an agent, or tried to.
+
+    `opening` is the opening the message carried, which a send still in
+    flight when the request reopened keeps. `agent` is the recipient,
+    addressed by the ID marimo gave it. `outcome` is `sent`, with the
+    `message_id` the host returned, or `failed`, with the `error` the
+    send raised. Requests one message carried share its `message_id`.
+    """
+
+    schema_: Literal["marimo-lens.delivery/2"] = Field(alias="schema")
+    request: Identifier
+    opening: EventId
+    agent: RecordActor
+    outcome: Literal["sent", "failed"]
+    message_id: Identifier | None = None
+    error: _Reason | None = None
+    at: TimestampText
+
+    @model_validator(mode="after")
+    def _sent_to_an_agent(self) -> DeliveryLine:
+        if self.agent.kind != "agent" or self.agent.source != "agent":
+            raise ValueError("Lens sends requests only to an agent it can address.")
+        if (self.outcome == "sent") != (self.message_id is not None):
+            raise ValueError("A sent request names its message, and only then.")
+        return self
+
+
 class EditLine(_Event):
     """Code changes Lens followed that no resolution covers.
 
@@ -406,8 +437,12 @@ Entry: TypeAlias = (
     | StandingLine
     | ProposalLine
     | ReadLine
+    | DeliveryLine
 )
 """One line of the record, of any schema."""
+
+Activity: TypeAlias = EditLine | DeliveryLine
+"""Lines of what happened to the notebook, which a journal may keep apart."""
 
 RecordEntry: TypeAlias = Annotated[Entry, Field(discriminator="schema_")]
 

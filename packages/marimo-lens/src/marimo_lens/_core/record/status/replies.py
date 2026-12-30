@@ -1,4 +1,4 @@
-"""Join each reply to its reads and answers in the record."""
+"""Join each reply to its deliveries, reads and answers in the record."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from ...bounds import parse_timestamp
 from ...types import (
     RecordedActor,
     RecordedChange,
+    RecordedDelivery,
     RecordedImage,
     RecordedPart,
     RecordedProposal,
@@ -17,6 +18,7 @@ from ...types import (
     RecordedUndone,
 )
 from ..lines import (
+    DeliveryLine,
     EditLine,
     ProposalLine,
     ReadLine,
@@ -29,13 +31,13 @@ from ..standing import heads
 
 
 class Replies:
-    """Look up a reply's details by request or resolution.
+    """Look up a reply's details by request, opening or resolution.
 
-    Standing follows a request across openings, and a read belongs to one
-    reply.
+    Standing follows a request across openings. A delivery belongs to one
+    opening and a read belongs to one reply.
     """
 
-    __slots__ = ("_proposals", "_reads", "_standings", "_undoes")
+    __slots__ = ("_deliveries", "_proposals", "_reads", "_standings", "_undoes")
 
     def __init__(
         self,
@@ -43,12 +45,25 @@ class Replies:
         *,
         standings: Sequence[StandingLine],
         proposals: Sequence[ProposalLine],
+        deliveries: Sequence[DeliveryLine],
         reads: Sequence[ReadLine],
     ) -> None:
         self._reads: dict[tuple[str, str], str] = {}
         for read in sorted(reads, key=lambda line: parse_timestamp(line.at)):
             if read.resolution is not None:
                 self._reads.setdefault((read.request, read.resolution), read.at)
+        self._deliveries: dict[str, list[RecordedDelivery]] = {}
+        for sent in sorted(deliveries, key=lambda line: parse_timestamp(line.at)):
+            self._deliveries.setdefault(sent.opening, []).append(
+                RecordedDelivery(
+                    agent=sent.agent.name,
+                    agentId=sent.agent.id,
+                    outcome=sent.outcome,
+                    messageId=sent.message_id,
+                    error=sent.error,
+                    at=sent.at,
+                )
+            )
         self._proposals: dict[str, RecordedProposal] = {
             proposal.request: RecordedProposal(
                 id=proposal.id,
@@ -100,6 +115,7 @@ class Replies:
             changes=changes,
             concurrent=list(line.concurrent),
             image=_image(line),
+            deliveries=list(self._deliveries.get(line.opening, ())),
             undoes=self._undoes.get(line.id, []),
         )
 

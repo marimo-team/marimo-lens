@@ -1,6 +1,7 @@
-import type { LensRequest } from "@marimo-lens/protocol";
+import type { Agents, LensRequest } from "@marimo-lens/protocol";
 import type { ReactNode } from "react";
 
+import { NO_AGENTS } from "@marimo-lens/protocol";
 import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 
@@ -506,20 +507,165 @@ describe("Lens dock", () => {
     },
   );
 
-  test("says what to tell an agent unless one works on the only open request", () => {
-    const working = { workingOpening: "e-active", sheetOpen: true };
-    const selection = selectionFixture({ opening: "e-active" });
-    const update = renderDock({ sheetOpen: true, selections: [selection] });
-    expect(askNotice()).toBe("Ask your agent to “address my Lens selection.”");
+  test("says on the requests button which agent receives requests", () => {
+    const update = renderDock({ agents: agentsView([CLAUDE]) });
+    const trigger = requestsTrigger()!;
+    const description = () =>
+      document.getElementById(trigger.getAttribute("aria-describedby") ?? "")?.textContent;
 
-    update({ ...working, selections: [selection] });
-    expect(askNotice()).toBeNull();
+    expect(description()).toBe("Claude Code connected");
+
+    update({ agents: agentsView([CLAUDE, CODEX]) });
+    expect(description()).toBe("2 agents connected");
+
+    update({ agents: agentsView([]) });
+    expect(description()).toBe("No agent connected");
+  });
+
+  test("lets the analyst choose the agent once several are connected", () => {
+    const chooseAgent = vi.fn<LensActions["chooseAgent"]>();
+    const update = renderDock(
+      { selections: [selectionFixture()], sheetOpen: true, agents: agentsView([CLAUDE]) },
+      { chooseAgent },
+    );
+    expect(document.querySelector("[data-marimo-lens-agents-notice]")).toBeNull();
+
+    update({
+      selections: [selectionFixture()],
+      sheetOpen: true,
+      agents: agentsView([CLAUDE, CODEX]),
+    });
+    const choice = document.querySelector<HTMLSelectElement>("[data-marimo-lens-agent-choice]")!;
+    expect(Array.from(choice.options, (option) => option.text)).toEqual([
+      "Pick an agent",
+      "Claude Code",
+      "Codex",
+    ]);
+    act(() => {
+      choice.value = CODEX.id;
+      choice.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    expect(chooseAgent).toHaveBeenCalledWith(CODEX.id);
+  });
+
+  test("shows the chosen agent's icon and keeps same-name recipients distinct", () => {
+    const other = { ...CODEX, id: "second" };
+    renderDock({
+      selections: [selectionFixture()],
+      sheetOpen: true,
+      agents: { ...agentsView([CODEX, other]), chosen: other.id, recipient: other.id },
+    });
+
+    const choice = document.querySelector<HTMLSelectElement>("[data-marimo-lens-agent-choice]")!;
+    expect(choice.selectedOptions[0]?.text).toBe("Codex (second)");
+    expect(choice.labels?.[0]?.textContent).toBe("Send to");
+    expect(
+      document.querySelector(
+        '[data-marimo-lens-agents-notice] [data-marimo-lens-agent-icon="codex"]',
+      ),
+    ).not.toBeNull();
+  });
+
+  test("says where requests wait when no agent can receive them", () => {
+    const update = renderDock({
+      selections: [selectionFixture()],
+      sheetOpen: true,
+      agents: agentsView([]),
+    });
+    expect(agentNotice()).toBe("Waiting for an agent");
+
+    update({ requests: [repliedFixture()], sheetOpen: true, agents: agentsView([]) });
+    expect(agentNotice()).toBe("No agent connected");
+
+    update({ selections: [selectionFixture()], sheetOpen: true, agents: NO_AGENTS });
+    expect(agentNotice()).toBe("Ask your agent to “address my Lens selection.”");
+  });
+
+  test("waits for another agent only while a different request needs one", () => {
+    const working = { workingOpening: "e-active", sheetOpen: true, agents: agentsView([]) };
+    const selection = selectionFixture({ opening: "e-active" });
+    const update = renderDock({ ...working, selections: [selection] });
+    expect(agentNotice()).toBeNull();
+    expect(requestsTrigger()?.getAttribute("aria-label")).toBe("Requests, 1 open");
 
     update({ ...working, requests: [chatFixture({ opening: "e-active" })] });
-    expect(askNotice()).toBeNull();
+    expect(agentNotice()).toBeNull();
 
     update({ ...working, selections: [selection], requests: [chatFixture()] });
-    expect(askNotice()).not.toBeNull();
+    expect(agentNotice()).toBe("Waiting for an agent");
+  });
+
+  test("copies the prompt that connects an agent while none is connected", async () => {
+    const writeText = vi.fn<Clipboard["writeText"]>().mockResolvedValue();
+    stubClipboard(writeText);
+    renderStatefulDock({ agents: { ...agentsView([]), pair: PAIR } });
+    act(() => requestsTrigger()!.click());
+    const copy = document.querySelector<HTMLButtonElement>("[data-marimo-lens-pair-copy]")!;
+    expect(copy.textContent).toBe("Copy agent prompt");
+
+    await act(async () => copy.click());
+
+    expect(writeText).toHaveBeenCalledWith(PAIR);
+    expect(copy.textContent).toBe("Copied");
+  });
+
+  test("shows the agent prompt selected where the browser refuses the clipboard", async () => {
+    const writeText = vi.fn<Clipboard["writeText"]>().mockRejectedValue(new Error("denied"));
+    stubClipboard(writeText);
+    renderDock({
+      selections: [selectionFixture()],
+      sheetOpen: true,
+      agents: { ...agentsView([]), pair: PAIR },
+    });
+
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>("[data-marimo-lens-pair-copy]")!.click(),
+    );
+
+    const prompt = document.querySelector<HTMLTextAreaElement>("[data-marimo-lens-pair-prompt]")!;
+    expect(prompt.value).toBe(PAIR);
+    expect(prompt.value.slice(prompt.selectionStart, prompt.selectionEnd)).toBe(PAIR);
+  });
+
+  test("tells where each committed request went in its row", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 6, 23, 15, 0));
+    const at = new Date(2026, 6, 23, 13, 35).toISOString();
+    const sent = selectionFixture();
+    const waiting = selectionFixture({ id: "selection-2", label: "S2" });
+    const failed = selectionFixture({ id: "selection-3", label: "S3" });
+    renderDock({
+      selections: [sent, waiting, failed],
+      sheetOpen: true,
+      agents: {
+        ...agentsView([CLAUDE]),
+        deliveries: {
+          [sent.id]: { state: "sent", agent: "Claude Code", at },
+          [waiting.id]: { state: "waiting" },
+          [failed.id]: { state: "failed", agent: "Claude Code", at, error: "HTTP 503" },
+        },
+      },
+    });
+
+    expect(rowTarget("S1").getAttribute("aria-label")).toMatch(/, sent to Claude Code$/);
+    expect(
+      rowTarget("S1").querySelector('[data-marimo-lens-agent-icon="claudecode"]'),
+    ).not.toBeNull();
+    expect(rowTarget("S2").getAttribute("aria-label")).toMatch(/, waits for an agent$/);
+    expect(rowTarget("S3").getAttribute("aria-label")).toMatch(
+      /, could not send to Claude Code, waits for an agent$/,
+    );
+    act(() => pointer("pointerover", rowTarget("S1")));
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(tooltips().map((text) => text.split("\n").at(-1))).toEqual([
+      "Sent to Claude Code at 1:35 PM",
+    ]);
+    act(() => pointer("pointerout", rowTarget("S1")));
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
   });
 
   test("marks read, removes, and takes each row to its item", () => {
@@ -1290,6 +1436,11 @@ function rowAction(row: string, name: string): HTMLButtonElement | null {
   );
 }
 
+/** The text of every tooltip on the page. */
+function tooltips(): Array<string> {
+  return Array.from(document.querySelectorAll('[role="tooltip"]'), (tip) => tip.textContent ?? "");
+}
+
 /** Move the pointer onto or off an element, as a mouse does. */
 function pointer(type: "pointerover" | "pointerout", target: Element) {
   target.dispatchEvent(new MouseEvent(type, { bubbles: true, relatedTarget: null }));
@@ -1325,8 +1476,30 @@ function sheetRows() {
   );
 }
 
-function askNotice() {
-  return document.querySelector("[data-marimo-lens-ask-agent]")?.textContent ?? null;
+const CLAUDE = { id: "p1-claude", name: "Claude Code" };
+const CODEX = { id: "p1-codex", name: "Codex" };
+const PAIR = "Pair with me on this running marimo notebook.\n\nURL: http://127.0.0.1:2718";
+
+/** Messaging available with `agents` connected and nothing sent yet. */
+function agentsView(agents: Agents["agents"]): Agents {
+  return {
+    ...NO_AGENTS,
+    messaging: true,
+    agents,
+    recipient: agents.length === 1 ? (agents[0]?.id ?? null) : null,
+  };
+}
+
+/** jsdom has no clipboard, so a test gives `navigator` one for its duration. */
+function stubClipboard(writeText: Clipboard["writeText"]) {
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  onTestFinished(() => {
+    Reflect.deleteProperty(navigator, "clipboard");
+  });
+}
+
+function agentNotice() {
+  return document.querySelector("[data-marimo-lens-agents-notice]")?.textContent ?? null;
 }
 
 function rowTarget(label: string) {

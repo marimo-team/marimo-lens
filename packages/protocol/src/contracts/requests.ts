@@ -28,6 +28,7 @@ import {
   TargetInfoSchema,
 } from "./selection";
 import {
+  AgentIdSchema,
   BoundedIdentifierSchema,
   NonEmptyStringSchema,
   PositiveIntegerSchema,
@@ -249,4 +250,55 @@ export function parseCellNamesTrait(
   input: InferInput<typeof CellNamesSchema> | TransportValue,
 ): CellNames {
   return parseContract(CellNamesSchema, input, "Lens cell names");
+}
+
+const AgentNameSchema = pipe(UnicodeStringSchema, maxLength(256));
+
+/** An agent connected to the notebook. Names are not unique. */
+const AgentSchema = object({ id: AgentIdSchema, name: AgentNameSchema });
+
+/**
+ * Where a committed request stands: `waiting` for a recipient, `sent` to
+ * `agent` at `at`, or `failed`, waiting again after the send to `agent` at
+ * `at` raised `error`.
+ */
+const DeliverySchema = object({
+  state: picklist(["waiting", "sent", "failed"]),
+  agent: optional(AgentNameSchema),
+  at: optional(TimestampSchema),
+  error: optional(pipe(UnicodeStringSchema, maxLength(500))),
+});
+
+/**
+ * The agents connected to the notebook and each committed request's delivery.
+ * `messaging` is false outside a live editor notebook. `recipient` is the
+ * agent Lens sends to now, and `chosen` the one the analyst picked. `pair` is
+ * marimo's pair prompt for this notebook at its server's own address, which
+ * the analyst gives an agent so it connects, or null before Lens finds it.
+ */
+export const AgentsSchema = object({
+  messaging: boolean(),
+  agents: pipe(array(AgentSchema), maxLength(64)),
+  recipient: nullable(AgentIdSchema),
+  chosen: nullable(AgentIdSchema),
+  deliveries: pipe(record(BoundedIdentifierSchema, DeliverySchema), maxEntries(256)),
+  pair: nullable(pipe(UnicodeStringSchema, maxLength(2000))),
+});
+
+export type Agents = InferOutput<typeof AgentsSchema>;
+export type Delivery = InferOutput<typeof DeliverySchema>;
+
+/** Lens before it knows whether the runtime can message agents. */
+export const NO_AGENTS: Agents = {
+  messaging: false,
+  agents: [],
+  recipient: null,
+  chosen: null,
+  deliveries: {},
+  pair: null,
+};
+
+/** Parse the `_agents` trait: the connected agents and each request's delivery. */
+export function parseAgentsTrait(input: InferInput<typeof AgentsSchema> | TransportValue): Agents {
+  return parseContract(AgentsSchema, input, "Lens agents");
 }

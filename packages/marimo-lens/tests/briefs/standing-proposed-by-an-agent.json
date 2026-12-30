@@ -189,6 +189,7 @@
         ],
         "concurrent": [],
         "image": null,
+        "deliveries": [],
         "undoes": [],
         "relation": "same-part",
         "opening": "e-0000000000000001"

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Literal, TypeAlias
 
 RejectionCode: TypeAlias = Literal[
+    "agents_unavailable",
     "comment_limit_reached",
     "image_dimensions_exceeded",
     "image_metadata_mismatch",

@@ -1,5 +1,5 @@
 import { it } from "@effect/vitest";
-import { Deferred, Effect, Fiber, Layer, Schema } from "effect";
+import { Deferred, Effect, Exit, Fiber, Layer, Schema, Scope } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { execFile } from "node:child_process";
@@ -39,6 +39,11 @@ const scratchSnapshot = (cursor: string) =>
 function frames(kind: string, data: unknown, cursor?: string) {
   return `${cursor ? `id: ${cursor}\n` : ""}event: ${kind}\ndata: ${JSON.stringify(data)}\n\n`;
 }
+
+const messageFrame = (to: string, note: string) =>
+  frames("custom", {
+    custom: { type: "marimo.agents.message.v1", data: { to, message: { note } } },
+  });
 
 const consoleLine = (id: string, executionId: string, seq: number, text: string) =>
   frames("console", {
@@ -553,6 +558,72 @@ it.effect("times out while waiting for notebook readiness", () =>
       const waiting = yield* host.notebook(endpoint).pipe(Effect.flip, Effect.forkScoped);
       yield* TestClock.adjust("15 seconds");
       expect(yield* Fiber.join(waiting)).toMatchObject({ _tag: "Deadline" });
+    }).pipe(Effect.provide(hostLayer));
+  }).pipe(Effect.scoped),
+);
+
+it.effect("collects addressed agent messages and closes the attachment with its scope", () =>
+  Effect.gen(function* () {
+    let agentSignal: AbortSignal | undefined;
+    const hostLayer = fakeHost((request, _url, signal) => {
+      if (request.headers["marimo-attachment-kind"] !== "agent") {
+        return responseStream(snapshot, signal).response;
+      }
+      agentSignal = signal;
+      expect(request.headers["marimo-attachment-name"]).toBe("Notebook reviewer");
+      const id = request.headers["marimo-attachment-identity"];
+      return responseStream(
+        fixture("custom-events") +
+          messageFrame(id, "Review April") +
+          messageFrame("somebody-else", "Review June"),
+        signal,
+      ).response;
+    });
+    yield* Effect.gen(function* () {
+      const host = yield* Host;
+      const scope = yield* Scope.make();
+      const client = yield* host.notebook(endpoint).pipe(Scope.provide(scope));
+      const agent = yield* client.agent("Notebook reviewer").pipe(Scope.provide(scope));
+      yield* TestClock.adjust("1 millis");
+      expect(yield* agent.messages()).toEqual([{ note: "Review April" }]);
+      expect(agentSignal?.aborted).toBe(false);
+      yield* Scope.close(scope, Exit.void);
+      expect(agentSignal?.aborted).toBe(true);
+    }).pipe(Effect.provide(hostLayer));
+  }),
+);
+
+it.effect("keeps delivered agent messages across a reset", () =>
+  Effect.gen(function* () {
+    const reconnected = yield* Deferred.make<ReturnType<typeof responseStream>>();
+    let id = "";
+    const hostLayer = fakeHost((request, _url, signal) => {
+      if (request.headers["marimo-attachment-kind"] !== "agent") {
+        return responseStream(snapshot, signal).response;
+      }
+      id = String(request.headers["marimo-attachment-identity"]);
+      if (request.headers["last-event-id"]) {
+        const stream = responseStream(frames("reset", {}), signal);
+        Deferred.doneUnsafe(reconnected, Effect.succeed(stream));
+        return stream.response;
+      }
+      const stream = responseStream(
+        frames("ready", {}, "1") +
+          messageFrame(id, "Review April").replace("event:", "id: 2\nevent:"),
+        signal,
+      );
+      stream.end();
+      return stream.response;
+    });
+    yield* Effect.gen(function* () {
+      const host = yield* Host;
+      const client = yield* host.notebook(endpoint);
+      const agent = yield* client.agent("Notebook reviewer");
+      yield* TestClock.adjust("100 millis");
+      const next = yield* Deferred.await(reconnected);
+      next.send(frames("ready", {}, "3") + messageFrame(id, "Review June"));
+      yield* TestClock.adjust("1 millis");
+      expect(yield* agent.messages()).toEqual([{ note: "Review April" }, { note: "Review June" }]);
     }).pipe(Effect.provide(hostLayer));
   }).pipe(Effect.scoped),
 );

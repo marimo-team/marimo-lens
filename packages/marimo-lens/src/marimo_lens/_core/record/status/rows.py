@@ -26,6 +26,7 @@ from ...types import (
 )
 from ..cells import CodeTable, CurrentCells
 from ..lines import (
+    DeliveryLine,
     EditLine,
     ProposalLine,
     ReadLine,
@@ -78,6 +79,7 @@ class RecordStatus:
         codes: CodeTable,
         standings: Sequence[StandingLine] = (),
         proposals: Sequence[ProposalLine] = (),
+        deliveries: Sequence[DeliveryLine] = (),
         reads: Sequence[ReadLine] = (),
     ) -> None:
         # A line is appended when its write lands, which can trail a later
@@ -94,6 +96,7 @@ class RecordStatus:
             self._lines,
             standings=standings,
             proposals=proposals,
+            deliveries=deliveries,
             reads=reads,
         )
         self._positions = {id(line): index for index, line in enumerate(self._lines)}

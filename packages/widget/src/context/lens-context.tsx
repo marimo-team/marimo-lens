@@ -1,4 +1,5 @@
 import type {
+  Agents,
   AnsweredRequest,
   CellNames,
   LensRequest,
@@ -34,6 +35,8 @@ export type LensState = {
   sheetTab: SheetTab;
   /** Every cell of the notebook by ID, with the name row tooltips show, or null. */
   cellNames: CellNames;
+  /** The agents connected to the notebook and where each committed request stands. */
+  agents: Agents;
   /** Where the record is. */
   record: RecordKeeping;
   /** The error or the sent request the dock's line is about. */
@@ -62,6 +65,8 @@ export type LensActions = {
   reopen: (request: LensRequest) => void;
   /** Write nothing more to disk until the kernel restarts. */
   stopRecord: () => void;
+  /** Send committed requests to the agent `agentId` from now on, or let Lens pick with null. */
+  chooseAgent: (agentId: string | null) => void;
   /** Read the annotated PNG the record keeps for a resolved request. */
   loadImage: (sha256: string) => Promise<Uint8Array<ArrayBuffer>>;
   /** Read the earlier requests related to an open selection request from the kernel. */

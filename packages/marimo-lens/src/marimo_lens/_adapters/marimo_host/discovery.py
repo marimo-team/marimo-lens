@@ -70,6 +70,35 @@ def find_host(notebook: pathlib.Path) -> Endpoint:
     return Endpoint(record.url, record.token, notebook_id)
 
 
+LENS_PROMPT = """\
+This notebook has marimo Lens, which keeps what people asked for here and the \
+code that answered them. Before you answer or edit for any request about the \
+notebook, read how to work with it, and follow that:
+`{marimo} pair execute --notebook {notebook} --code \
+'import marimo_lens; print(marimo_lens.skill().body)'`"""
+
+
+def pair_prompt(endpoint: Endpoint) -> str:
+    """marimo's pair prompt for `endpoint`'s notebook, and where to read the Lens skill.
+
+    marimo's own prompt and `marimo pair --help` name no capability, so an
+    agent paired with them alone edits before it learns that Lens is there.
+
+    The address is the loopback one marimo publishes in the host record, so
+    `marimo pair` finds the notebook and its local credential even when the
+    browser reached the editor through a proxy or a tailnet name. The prompt
+    names no token: `marimo pair` reads it from the host record.
+    """
+
+    from marimo._cli.pair.prompts import render_prompt
+    from marimo._server.host import HOST_API_PATH
+
+    url = endpoint.url.rstrip("/").removesuffix(HOST_API_PATH)
+    pair = render_prompt(url=url, notebook_id=endpoint.notebook_id).rstrip()
+    lens = LENS_PROMPT.format(marimo="uvx marimo@latest", notebook=endpoint.notebook_id)
+    return f"{pair}\n\n{lens}\n"
+
+
 def _catalog_notebook(url: str, token: str, wanted: str) -> str | None:
     roots: dict[str, str | None] = {}
     notebooks: list[_Notebook] = []

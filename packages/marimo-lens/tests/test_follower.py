@@ -13,7 +13,7 @@ import psutil
 import pytest
 from marimo_lens._adapters.marimo_host import stream
 from marimo_lens._adapters.marimo_host.discovery import find_host
-from marimo_lens._adapters.marimo_host.stream import Follower
+from marimo_lens._adapters.marimo_host.stream import Bound, Follower
 from marimo_lens._adapters.marimo_host.transport import Endpoint, NoHost
 from marimo_lens._core.notebook.document import CellAnalysis
 from marimo_lens._core.ports import (
@@ -69,9 +69,11 @@ def follow(host: ScriptedHost, monkeypatch: pytest.MonkeyPatch) -> Iterator[Foll
     monkeypatch.setattr(stream, "RETRY_SECONDS", (0.01,))
     followers: list[Follower] = []
 
-    def start() -> tuple[Follower, Recorder]:
+    def start(*, bound: Bound = lambda _endpoint: None) -> tuple[Follower, Recorder]:
         recorder = Recorder()
-        follower = Follower(lambda: host.endpoint, recorder, identity="lens-test")
+        follower = Follower(
+            lambda: host.endpoint, recorder, identity="lens-test", bound=bound
+        )
         followers.append(follower)
         return follower, recorder
 
@@ -859,6 +861,24 @@ def test_read_now_builds_the_document_the_stream_delivered(
     assert "analysis" in host.wait_connections(2)[1].path
 
 
+def test_the_follower_binds_its_endpoint_at_ready_and_unbinds_a_forgotten_notebook(
+    host: ScriptedHost, follow: Follow
+) -> None:
+    bound: list[Endpoint | None] = []
+    host.script(*SNAPSHOT, ready(95))
+    # The host answers 404 for a notebook it no longer knows.
+    host.script(status=404)
+    host.script(*SNAPSHOT, ready(57), hold=True)
+    follower, recorder = follow(bound=bound.append)
+
+    recorder.wait(lambda _event: len(bound) >= 3)
+    connections = host.wait_connections(3)
+    follower.stop()
+
+    assert bound == [host.endpoint, None, host.endpoint, None]
+    assert "Last-Event-ID" not in connections[2].headers
+
+
 def test_versions_restart_only_where_the_host_stops_serving_the_notebook(
     host: ScriptedHost,
 ) -> None:
@@ -877,7 +897,7 @@ def test_versions_restart_only_where_the_host_stops_serving_the_notebook(
     host.script(status=404)
     host.script(*SNAPSHOT, ready(12), hold=True)
     recorder = Recorder()
-    follower = Follower(locate, recorder, identity="lens-test")
+    follower = Follower(locate, recorder, identity="lens-test", bound=lambda _: None)
     try:
         host.wait_connections(4)
         recorder.wait(lambda _event: len(recorder.events) >= 8)

@@ -20,6 +20,8 @@ import {
   OutputCaptureResponsePayloadSchema,
   WIDGET_TRANSPORT_VERSION,
   parseOutputCaptureCommand,
+  NO_AGENTS,
+  parseAgentsTrait,
   parseCellNamesTrait,
   parseRecordTrait,
   parseContract,
@@ -850,6 +852,57 @@ describe("record commands", () => {
   });
 });
 
+describe("agents", () => {
+  test("an analyst picks an agent by its ID, or lets Lens pick with null", () => {
+    expect(
+      parseContract(ClientCommandSchema, recipientCommand("p1_abc"), "command").payload,
+    ).toEqual({
+      agentId: "p1_abc",
+    });
+    expect(parseContract(ClientCommandSchema, recipientCommand(null), "command").payload).toEqual({
+      agentId: null,
+    });
+    expect(() => parseContract(ClientCommandSchema, recipientCommand(""), "command")).toThrow(
+      "String must not be blank",
+    );
+  });
+
+  test("the agents trait carries each committed request's delivery", () => {
+    const agents = parseAgentsTrait({
+      ...NO_AGENTS,
+      messaging: true,
+      agents: [{ id: "p1_abc", name: "Claude Code" }],
+      recipient: "p1_abc",
+      deliveries: {
+        "selection-1": { state: "sent", agent: "Claude Code", at: "2026-11-09T10:00:00+00:00" },
+        "selection-2": {
+          state: "failed",
+          agent: "Claude Code",
+          at: "2026-11-09T10:00:01+00:00",
+          error: "Emit failed: HTTP 503 Service Unavailable",
+        },
+        "selection-3": { state: "waiting" },
+      },
+    });
+
+    expect(agents.deliveries["selection-2"]?.error).toBe(
+      "Emit failed: HTTP 503 Service Unavailable",
+    );
+    expect(() =>
+      parseAgentsTrait({ ...NO_AGENTS, deliveries: { "selection-1": { state: "lost" } } }),
+    ).toThrow('received "lost"');
+  });
+
+  test("the agents trait carries marimo's pair prompt within its bound", () => {
+    const prompt = "Pair with me on this running marimo notebook.\n\nURL: http://127.0.0.1:2718";
+
+    expect(parseAgentsTrait({ ...NO_AGENTS, messaging: true, pair: prompt }).pair).toBe(prompt);
+    expect(() => parseAgentsTrait({ ...NO_AGENTS, pair: "x".repeat(2001) })).toThrow(
+      "Invalid length",
+    );
+  });
+});
+
 function readFixture(file: string): Record<string, TransportRecord> {
   const value: Record<string, TransportRecord> = JSON.parse(
     readFileSync(new URL(`./${file}`, import.meta.url), "utf8"),
@@ -868,6 +921,16 @@ function selectionCommand(type: string, payload: TransportRecord) {
     requestId: "request-1",
     type,
     payload,
+  };
+}
+
+function recipientCommand(agentId: string | null) {
+  return {
+    protocol: "marimo-lens.command",
+    version: WIDGET_TRANSPORT_VERSION,
+    requestId: "request-1",
+    type: "agent.choose",
+    payload: { agentId },
   };
 }
 
