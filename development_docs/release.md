@@ -58,20 +58,20 @@ notebook script metadata or run `uv add "marimo-lens @ WHEEL_URL"`.
 CI builds a preview of each pull request opened from a branch in this
 repository. After `required` passes, the `pr-preview` job uploads it and writes
 the install command into one comment on the pull request. Each push replaces
-the build and updates the comment. Closing the pull request deletes the build.
-After a merge into `main`, the build of the merge commit takes over the comment.
-Pull requests from forks run the same checks and publish nothing.
+the build and updates the comment. After a merge into `main`, the build of the
+merge commit takes over the comment. Pull requests from forks run the same
+checks and publish nothing.
 
 The version is `X.Y.ZaP.devR` for pull request `P` and CI run number `R`, so
 `0.3.0a125.dev710` sorts below `0.3.0`. The wheel contains the head merged into
 its base branch, which is the code CI tests. In a stack, it therefore includes
 the layers under the pull request.
 
-The `Close pull request preview` workflow runs from `main` and checks out
-`main`. If it fails, rerun it, or delete the build by hand:
+The `preview` job of the next push to `main` deletes the builds of closed pull
+requests. To delete them sooner, run
 
 ```sh
-GH_REPO=marimo-team/marimo-lens node scripts/preview.ts expire PULL_REQUEST
+GH_REPO=marimo-team/marimo-lens node scripts/preview.ts expire
 ```
 
 ### Main

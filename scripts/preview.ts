@@ -203,7 +203,7 @@ export function publish(directory: string, commit: string, { repo, server, githu
         `marimo-lens \`${version}\` from [\`${commit.slice(0, 7)}\`](${server}/${repo}/commit/${commit}) is available as a [preview build](${server}/${repo}/releases/tag/preview).`,
         `\`\`\`console\nuv add "marimo-lens @ ${wheelUrl}"\n\`\`\``,
         ...(pull
-          ? ["Each push replaces this preview. It expires when the pull request closes."]
+          ? ["Each push replaces this preview. It expires after the pull request closes."]
           : []),
       ].join("\n\n");
       const id = previewComment(target, "", repo, github);
@@ -225,34 +225,34 @@ export function publish(directory: string, commit: string, { repo, server, githu
   return `Published ${wheelUrl}`;
 }
 
-export function expire(pull: string, { repo, github = gh }: Host) {
-  // The pull request can reopen while this job waits for its turn.
-  if (github("api", `repos/${repo}/pulls/${pull}`, "--jq", ".state") !== "closed") {
-    return `Pull request ${pull} is open.`;
+/** Removes the builds of closed pull requests. */
+export function expire({ repo, github = gh }: Host) {
+  const assets = findAssets(github) ?? new Map<string, unknown>();
+  const versions = Array.from(assets.keys(), (name) => previewAsset.exec(name)?.[1] ?? "");
+  const pulls = new Set(versions.map(pullRequest).filter((pull) => pull !== undefined));
+  const closed = [...pulls].filter(
+    (pull) => github("api", `repos/${repo}/pulls/${pull}`, "--jq", ".state") === "closed",
+  );
+  for (const pull of closed) {
+    // The build of the merged commit can take over the comment first.
+    const id = previewComment(pull, `a${pull}.dev`, repo, github);
+    if (id) {
+      const body = `${commentMarker}\n\nThe preview for this pull request has expired.`;
+      editComment(id, body, repo, github);
+    }
+    remove(builds(assets.keys(), pull), assets, github);
   }
-  const assets = findAssets(github);
-  const versions = assets ? builds(assets.keys(), pull) : [];
-  if (!assets || versions.length === 0) {
-    return `Pull request ${pull} has no preview.`;
-  }
-  // The build of the merged commit can take over the comment first.
-  const id = previewComment(pull, `a${pull}.dev`, repo, github);
-  if (id) {
-    const body = `${commentMarker}\n\nThe preview for this pull request has expired.`;
-    editComment(id, body, repo, github);
-  }
-  remove(versions, assets, github);
-  return `Expired the preview for pull request ${pull}.`;
+  return `Expired the previews of ${closed.length} closed pull requests.`;
 }
 
 function command([action, ...args]: Array<string>, host: Host) {
   if (action === "publish" && args.length === 2) {
     return publish(args[0], args[1], host);
   }
-  if (action === "expire" && args.length === 1 && /^[1-9]\d*$/.test(args[0])) {
-    return expire(args[0], host);
+  if (action === "expire" && args.length === 0) {
+    return expire(host);
   }
-  throw new Error("Usage: node scripts/preview.ts publish DIRECTORY COMMIT | expire PULL_REQUEST");
+  throw new Error("Usage: node scripts/preview.ts publish DIRECTORY COMMIT | expire");
 }
 
 if (import.meta.main) {
