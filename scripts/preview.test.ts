@@ -76,6 +76,8 @@ function release() {
         const head = state.open ? commit : "";
         return args[3] === ".state" ? (state.open ? "open" : "closed") : head;
       }
+      case `api repos/${repo}/pulls/13`:
+        return "open";
       case `api repos/${repo}/commits/${commit}/pulls`:
         return "12";
       case "pr comment":
@@ -101,7 +103,7 @@ function release() {
     }
     return publish(dist, head, host);
   };
-  return { assets, comments, state, upload, seed, expire: () => expire("12", host) };
+  return { assets, comments, state, upload, seed, expire: () => expire(host) };
 }
 
 it("publishes versioned install links and the CI attestation command", () => {
@@ -212,7 +214,7 @@ it("replaces a pull request's preview and leaves the other builds and release no
   expect(assets.size).toBe(others.length + 3);
 });
 
-it("expires a closed pull request's preview until the main build takes over its comment", () => {
+it("expires the previews of closed pull requests until the main build takes over its comment", () => {
   const { assets, comments, expire, seed, state, upload } = release();
   seed("0.3.0a13.dev70");
   seed("0.2.4.dev9");
@@ -248,5 +250,5 @@ it("keeps the install link of a main build that publishes before the preview exp
 it("has nothing to expire before the first preview release", () => {
   const { expire, state } = release();
   state.open = false;
-  expect(expire()).toBe("Pull request 12 has no preview.");
+  expect(expire()).toBe("Expired the previews of 0 closed pull requests.");
 });
