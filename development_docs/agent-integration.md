@@ -31,6 +31,11 @@ showing it. `mounted()` reads the registry without mounting. `mount()`
 creates the Lens if needed, applies settings and returns the widget for
 display. Construction goes through `_compose/mount.py`.
 
+`_compose/deprecated.py` and `agent.py` hold the names from 0.2 until
+0.4.0. `Held.over()` lays the arguments of `Lens(...)` over the settings on
+every mount until marimo edits or deletes the calling cell. Arguments given
+in code mode last until the runtime ends.
+
 `automatic_lens()` runs after a cell imports marimo in a live editor.
 `edit_session()` checks edit mode and evidence of a server, either
 connection metadata or a local host record. Exports can also run in

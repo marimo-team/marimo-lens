@@ -100,8 +100,10 @@ units, relative to the notebook folder when possible. A
 
 ### `_display`
 
-`{schema: "marimo-lens.display/1", lens}` identifies the widget in
-marimo's open message. Views of one Lens share that identity until close.
+`{schema: "marimo-lens.display/1", lens, editorVisible}` identifies the
+widget in marimo's open message. Views of one Lens share `lens` until
+close. `editorVisible` is the `editor.visible` setting, for an editor that
+mounts the Lens itself. A settings change sends the whole trait again.
 
 ### Other traits
 

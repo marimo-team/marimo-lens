@@ -37,6 +37,7 @@ class Page:
 
     def __init__(self) -> None:
         self.model: str | None = None
+        self.display: dict[str, Any] = {}
         self._runtime: str | None = None
         self.ready = False
         self._changed = threading.Condition()
@@ -69,7 +70,9 @@ class Page:
             display = message.get("state", {}).get("_display", {})
             if message["method"] == "open":
                 if display.get("schema") == "marimo-lens.display/1":
-                    self.model = model
+                    self.model, self.display = model, display
+            elif message["method"] == "update" and model == self.model and display:
+                self.display = display
             elif message["method"] == "close" and model == self.model:
                 self.model = None
 
@@ -123,6 +126,7 @@ def test_a_host_finds_the_lens_by_its_display_record(
             model = page.shown()
             in_editor = media is not None and "marimo-anywidget" in media.data
             assert in_editor is visible
+            assert page.display["editorVisible"] is visible
             if visible:
                 assert widget_model(media) == model
 
@@ -132,11 +136,23 @@ def test_a_host_finds_the_lens_by_its_display_record(
             assert isinstance(outcome, protocol.SucceededOutcome)
             assert widget_model(media) == page.model == model
 
+            # The setting changes, and the next import cell to run applies it.
+            (root / "pyproject.toml").write_text(
+                f"[tool.marimo-lens.editor]\nvisible = {str(not visible).lower()}\n"
+            )
+            identity = page.display["lens"]
+            settle(host, "runtime/runs", imports)
+            page.wait(
+                lambda: page.display["editorVisible"] is not visible, "the setting"
+            )
+            assert (page.model, page.display["lens"]) == (model, identity)
+
             # A page that opens while a cell holds the kernel still finds it.
             post(host, "runtime/runs", busy, ok=(200, 201, 202))
             wait_for(started)
             with open_page(host) as late:
                 assert late.model == model
+                assert late.display["editorVisible"] is not visible
             assert not release.exists()
             release.touch()
 

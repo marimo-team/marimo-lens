@@ -77,7 +77,13 @@ _TRAIT_OWNERS = {
 }
 
 DISPLAY_SCHEMA = "marimo-lens.display/1"
-"""Marks the widget model of a Lens, for a host that shows it outside marimo's editor."""
+"""Marks the widget model of a Lens, for a host that mounts it from the model."""
+
+
+def display_state(lens: str, editor_visible: bool) -> dict[str, Any]:
+    """What a host reads to mount the Lens: its identity, and whether the editor may show it."""
+
+    return {"schema": DISPLAY_SCHEMA, "lens": lens, "editorVisible": editor_visible}
 
 
 class TrailWatch:
@@ -155,7 +161,8 @@ class LensWidget(LensWrites, anywidget.AnyWidget):
     _selector = traitlets.Unicode(default_value=None, allow_none=True).tag(sync=True)
     # What tells a host that this model is the runtime's Lens. Browser views of
     # one Lens share its `lens`, so a document can tell a second view of its
-    # owning Lens from another Lens.
+    # owning Lens from another Lens. `editorVisible` is the `editor.visible`
+    # setting, which only marimo's editor follows.
     _display = traitlets.Dict().tag(sync=True)
     # Where the record lives, and its file when it has one.
     _record = traitlets.Dict().tag(sync=True)
@@ -317,6 +324,10 @@ class LensWidget(LensWrites, anywidget.AnyWidget):
     def _set_requests(self, rows: list[dict[str, Any]]) -> None:
         self._requests_state = rows
         self.set_trait("_requests", rows)
+
+    def _set_display(self, display: dict[str, Any]) -> None:
+        self._display_state = display
+        self.set_trait("_display", display)
 
     def _set_record(self, record: dict[str, Any]) -> None:
         self._record_state = record

@@ -20,7 +20,7 @@ from typing import Any, Self
 
 from .._adapters.anywidget.agents import agent_payload
 from .._adapters.anywidget.capture import OutputCaptureSlot
-from .._adapters.anywidget.widget import DISPLAY_SCHEMA, LensWidget, TrailWatch
+from .._adapters.anywidget.widget import LensWidget, TrailWatch, display_state
 from .._adapters.files.journal import FileJournal
 from .._adapters.git.history import GitHistory
 from .._adapters.identity.person import analyst
@@ -48,18 +48,18 @@ from .._core.services.outbox import Outbox
 from .._core.services.runtime import LensRuntime
 from .._core.services.session import LensSession
 from .._core.settings import Settings
+from .deprecated import Constructed
 from .registry import release
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class Lens(LensWidget):
+class Lens(Constructed, LensWidget):
     """The notebook's Lens: grounded selections on outputs and configured DOM roots.
 
     A marimo runtime holds at most one Lens. `marimo_lens.mount()` creates or
     returns it, `marimo_lens.mounted()` returns it or None, and agents
-    reach it with `marimo_lens.connect()`. Code never constructs a Lens, and
-    it closes when the runtime ends.
+    reach it with `marimo_lens.connect()`. It closes when the runtime ends.
 
     The Lens holds the analyst's open selections with their notes and
     annotated PNGs, opens chat requests, and resolves requests with a receipt
@@ -77,14 +77,11 @@ class Lens(LensWidget):
     _marimo_lens_widget = True
     _reader = LIVE_READER
 
-    def __new__(cls, *_arguments: object, **_keywords: object) -> Self:
-        raise TypeError("A Lens is mounted, not constructed. Call marimo_lens.mount().")
-
     @classmethod
     def _create(cls, settings: Settings, runtime: LensRuntime) -> Self:
         """Build a Lens on the marimo runtime's `runtime` with `settings`."""
 
-        lens = super().__new__(cls)
+        lens = LensWidget.__new__(cls)
         lens._build(settings, runtime)
         return lens
 
@@ -98,7 +95,7 @@ class Lens(LensWidget):
         self._settings = settings
         self._dom_selector = settings.dom_selector
         lens_id = uuid.uuid4().hex
-        self._display_state = {"schema": DISPLAY_SCHEMA, "lens": lens_id}
+        self._display_state = display_state(lens_id, settings.editor_visible)
         self._editor = edit_session()
         self._notebook = KernelReads(lambda: runtime.document)
         self._session = LensSession(
@@ -181,6 +178,10 @@ class Lens(LensWidget):
             if settings.dom_selector != self._settings.dom_selector:
                 self._dom_selector = settings.dom_selector
                 self.set_trait("_selector", settings.dom_selector)
+            if settings.editor_visible != self._settings.editor_visible:
+                self._set_display(
+                    display_state(self._display_state["lens"], settings.editor_visible)
+                )
             self._settings = settings
 
     def _publish_record(self) -> None:

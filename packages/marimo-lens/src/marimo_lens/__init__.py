@@ -25,9 +25,12 @@ Examples:
 from __future__ import annotations
 
 from importlib import metadata
+from typing import TYPE_CHECKING
 
+from . import agent as agent
 from . import files, types
 from ._agent import add_lens_cell, connect, skill
+from ._compose.deprecated import deprecated_name as _deprecated_name
 from ._compose.kernel import Lens
 from ._compose.mount import automatic_lens, mount, mounted
 from ._core.errors import LensError
@@ -38,6 +41,9 @@ __version__ = metadata.version("marimo-lens")
 # Code-mode tracebacks name the error by its module, and agents match on
 # `marimo_lens.LensError`.
 LensError.__module__ = __name__
+
+if not TYPE_CHECKING:
+    __getattr__ = _deprecated_name
 
 __all__ = [
     "Author",

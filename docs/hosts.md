@@ -36,6 +36,12 @@ function onNotification({ op, model_id, message }) {
 Subscribe over a WebSocket with `kinds=runtime,marimo` to also receive the
 widgets that are already open. The server-sent events snapshot leaves them out.
 
+`_display` also carries `editorVisible`, the `editor.visible`
+[setting](./api#settings). marimo's own editor shows its Lens when it is `true`.
+Your page can mount the Lens either way. When the setting changes, marimo sends a
+`model-lifecycle` message with `method: "update"` and the new `_display` in its
+`state`.
+
 ## Mount it
 
 Render marimo's widget element in the same document as the outputs. Attribute

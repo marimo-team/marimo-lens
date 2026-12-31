@@ -123,6 +123,15 @@ code text for changed cells. Repeated baseline bodies and equivalent
 statement sets flag ambiguous cross-kernel matches. Report incomplete
 coverage for bounded or missing inputs. The record never embeds PNGs.
 
+### Lines from 0.2
+
+Lens 0.2 wrote one `marimo-lens.record/1` line per resolution, with the
+code of its cells inline. `_adapters/files/record_1.py` converts each one
+to a `resolved` line in memory and leaves the file as written. Event IDs
+are a digest of the line's kernel, request and time, so every read gives
+the same ones. 0.2 stored no requester, resolver or read, so `verdict()`
+protects the change as someone else's and the reply counts as unread.
+
 ### Delivery lines
 
 An [outbox send](agent-integration.md#delivery) keeps the recipient's
