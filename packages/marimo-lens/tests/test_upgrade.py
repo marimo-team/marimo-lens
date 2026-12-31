@@ -51,7 +51,7 @@ def test_a_0_2_6_notebook_keeps_its_lens_cell_and_its_history(
     record = notebook.parent / "__marimo__" / "lens" / "sales.py.jsonl"
     record.parent.mkdir(parents=True)
     notebook.write_text("import marimo\n\napp = marimo.App()\n")
-    record.write_text(json.dumps(old_line()) + "\n")
+    record.write_text(json.dumps(old_line()) + "\n", newline="\n")
     written, notes = record.read_bytes(), tmp_path / "notes.json"
 
     with marimo_edit(notebook, tmp_path / "state") as server:

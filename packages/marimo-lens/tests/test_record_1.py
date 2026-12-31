@@ -19,7 +19,8 @@ def _record(notebook: pathlib.Path, *lines: dict[str, Any]) -> pathlib.Path:
     path = notebook.parent / "__marimo__" / "lens" / f"{notebook.name}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        "".join(json.dumps(line, separators=(",", ":")) + "\n" for line in lines)
+        "".join(json.dumps(line, separators=(",", ":")) + "\n" for line in lines),
+        newline="\n",
     )
     return path
 
