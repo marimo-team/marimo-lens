@@ -2,7 +2,8 @@
 
 A notebook `sales.py` keeps three files there. `sales.py.jsonl` holds the
 requests: when each opened, resolved, or closed, and the standings,
-proposals and reads. `sales.py.activity.jsonl` holds
+proposals and reads, and the `record/1` lines Lens 0.2.6 left there, which
+`record_1` reads. `sales.py.activity.jsonl` holds
 what happened to the notebook: edits and deliveries. `sales.py.codes.jsonl`
 holds each code text a line names, once, under its address. Selection images
 live beside them as `images/<sha256>.png`.
@@ -52,6 +53,7 @@ from ..._core.record.lines import (
     parse_line,
 )
 from ..._core.record.read import line_image
+from .record_1 import read_record_1
 
 MAX_READ_BYTES = 16 * 1024 * 1024
 
@@ -410,6 +412,8 @@ def _names(handle: IO[bytes], path: pathlib.Path) -> bool:
 def _copy_images(data: bytes, source: pathlib.Path, target: pathlib.Path) -> None:
     for raw in data.splitlines():
         line = parse_line(raw)
+        if line is None and (converted := read_record_1(raw)) is not None:
+            line = converted.line
         image = line_image(line) if line is not None else None
         if image is None:
             continue

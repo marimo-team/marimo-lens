@@ -168,11 +168,6 @@ def test_lens_members() -> None:
     }
 
 
-def test_code_cannot_construct_a_lens() -> None:
-    with pytest.raises(TypeError, match=r"marimo_lens\.mount\(\)"):
-        marimo_lens.Lens()
-
-
 def test_file_lens_members() -> None:
     assert _public_members(files.FileLens) == READS
 

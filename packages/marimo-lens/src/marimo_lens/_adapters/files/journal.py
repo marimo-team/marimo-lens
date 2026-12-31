@@ -24,6 +24,7 @@ from ..._core.record.read import (
 )
 from ..memory.journal import MemoryJournal
 from . import record_file as files
+from .record_1 import read_record_1
 
 MAX_PENDING_LINES = 256
 
@@ -47,6 +48,7 @@ class FileJournal:
     """
 
     __slots__ = (
+        "_codes_1",
         "_files",
         "_locate",
         "_lock",
@@ -70,6 +72,8 @@ class FileJournal:
             files.Tail[Entry] | None,
             files.Tail[tuple[str, str]] | None,
         ] = (None, None, None)
+        # The code texts that `record/1` lines carry themselves.
+        self._codes_1: dict[str, str] = {}
         # The last read and what it was built from, returned again while
         # nothing changed so callers can tell an unchanged record by identity.
         self._read: tuple[tuple[object, ...], RecordRead] | None = None
@@ -157,7 +161,7 @@ class FileJournal:
             *(requests.items if requests else ()),
             *(activity.items if activity else ()),
         ]
-        texts = dict(codes.items) if codes else {}
+        texts = {**self._codes_1, **dict(codes.items if codes else ())}
         for entry in self._pending:
             texts.update(entry.codes)
         read = entries_read(
@@ -283,7 +287,7 @@ class FileJournal:
         requests, activity, codes = self._tails
         try:
             self._tails = (
-                files.follow(record.requests, requests, parse_line),
+                files.follow(record.requests, requests, self._request),
                 files.follow(record.activity, activity, parse_line),
                 files.follow(record.codes, codes, files.parse_code),
             )
@@ -291,6 +295,15 @@ class FileJournal:
             detail = str(error) or type(error).__name__
             return f"Lens could not read the record: {detail}"
         return None
+
+    def _request(self, raw: bytes) -> Entry | None:
+        """Parse one line of the requests file, which can hold `record/1` lines."""
+
+        line = parse_line(raw)
+        if line is None and (converted := read_record_1(raw)) is not None:
+            self._codes_1.update(converted.codes)
+            return converted.line
+        return line
 
     def _health(self, record: files.Files | None, error: str | None) -> RecordHealth:
         if record is None:

@@ -51,9 +51,11 @@ ALLOWED = {
     "_compose": {"_core", "_facade", "_arguments", *EVERY_ADAPTER},
     "_agent": {"_core", "_compose"},
     "_capability": {"_agent"},
+    # The 0.2.x agent module forwards to the functions that replaced it.
+    "agent": {"_agent", "_compose"},
     # `--format json` prints the cut the evaluation module returns.
     "__main__": {"_core", "_compose", "evaluation"},
-    "__init__": {"_agent", "_compose", "_core", "files", "types"},
+    "__init__": {"_agent", "_compose", "_core", "agent", "files", "types"},
     # A cut reads the session behind either Lens, through the facade they share.
     "evaluation": {"_core", "_facade"},
     "files": {"_compose"},

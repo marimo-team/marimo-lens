@@ -80,7 +80,7 @@ def automatic_lens() -> Lens | None:
     that cell's output. Every other call returns None.
     """
 
-    cell_id = _notebook_cell()
+    cell_id = notebook_cell()
     scope = current_runtime_scope()
     if scope is None or cell_id is None or not edit_session():
         return None
@@ -106,7 +106,7 @@ def mount_lens(kind: type[_Mounted]) -> _Mounted:
             "mount() runs in a marimo notebook's kernel, and none is active here.",
         )
     settings = file_settings(notebook_path())
-    cell_id = _notebook_cell()
+    cell_id = notebook_cell()
     with LOCK:
         held, lens = _apply(kind, scope, settings)
         if cell_id is not None:
@@ -114,7 +114,7 @@ def mount_lens(kind: type[_Mounted]) -> _Mounted:
         return lens
 
 
-def _notebook_cell() -> str | None:
+def notebook_cell() -> str | None:
     """The notebook cell that runs now, or None in code mode and in an app the notebook embeds."""
 
     cell_id = current_cell_id()
@@ -129,6 +129,7 @@ def _apply(
     """Return the mounted Lens with `settings`, creating it the first time."""
 
     held = held_in(scope, lambda: new_runtime(settings))
+    settings = held.over(settings)
     lens = held.lens
     if lens is None:
         # Closing the widget leaves the runtime and its journal alive.

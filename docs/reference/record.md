@@ -53,6 +53,9 @@ A record kept in memory holds the newest 1,024 lines, up to 64 MiB.
 
 ## Query the record
 
+Lens 0.2 wrote its lines with the schema `marimo-lens.record/1`, which
+`lens.history()` reads and these queries skip.
+
 List the resolved requests with [DuckDB](https://duckdb.org/) in a marimo SQL
 cell:
 
