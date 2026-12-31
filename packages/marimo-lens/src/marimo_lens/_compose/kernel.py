@@ -20,7 +20,7 @@ from typing import Any, Self
 
 from .._adapters.anywidget.agents import agent_payload
 from .._adapters.anywidget.capture import OutputCaptureSlot
-from .._adapters.anywidget.widget import DISPLAY_SCHEMA, LensWidget, TrailWatch
+from .._adapters.anywidget.widget import LensWidget, TrailWatch, display_state
 from .._adapters.files.journal import FileJournal
 from .._adapters.git.history import GitHistory
 from .._adapters.identity.person import analyst
@@ -95,7 +95,7 @@ class Lens(Constructed, LensWidget):
         self._settings = settings
         self._dom_selector = settings.dom_selector
         lens_id = uuid.uuid4().hex
-        self._display_state = {"schema": DISPLAY_SCHEMA, "lens": lens_id}
+        self._display_state = display_state(lens_id, settings.editor_visible)
         self._editor = edit_session()
         self._notebook = KernelReads(lambda: runtime.document)
         self._session = LensSession(
@@ -178,6 +178,10 @@ class Lens(Constructed, LensWidget):
             if settings.dom_selector != self._settings.dom_selector:
                 self._dom_selector = settings.dom_selector
                 self.set_trait("_selector", settings.dom_selector)
+            if settings.editor_visible != self._settings.editor_visible:
+                self._set_display(
+                    display_state(self._display_state["lens"], settings.editor_visible)
+                )
             self._settings = settings
 
     def _publish_record(self) -> None:
